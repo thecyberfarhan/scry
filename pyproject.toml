@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "binky"
+version = "0.1.0"
+description = "Localhost/LAN security-awareness lab: shows what a browser gives away on one Allow or one login submit. Authorized training and testing only."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Farhan Hussain" }]
+keywords = ["security", "awareness-training", "phishing-simulation", "osint",
+            "social-engineering", "red-team", "pentest", "education"]
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: Information Technology",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/thecyberfarhan/binky"
+Source = "https://github.com/thecyberfarhan/binky"
+
+[project.scripts]
+binky = "binky.cli:main"
+
+[tool.setuptools]
+packages = ["binky"]
+
+[tool.setuptools.package-data]
+binky = ["web/*", "builtin_templates/**/*"]

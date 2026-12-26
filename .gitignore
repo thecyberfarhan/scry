@@ -1,0 +1,15 @@
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# binky runtime
+binky-workspace/
+pslip-workspace/
+.terms-accepted
+
+# os
+.DS_Store

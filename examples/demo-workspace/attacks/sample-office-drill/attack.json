@@ -1,0 +1,44 @@
+{
+  "name": "sample-office-drill",
+  "created_at": "2026-12-26T18:00:10+00:00",
+  "temporary": false,
+  "version": 1,
+  "authorization": {
+    "authorized_by": "J. Rivera, IT Security",
+    "scope": "Internal phishing-awareness drill, 3rd floor staff, Dec 2026 (written approval on file)",
+    "note": "",
+    "recorded_at": "2026-12-26T18:00:10+00:00"
+  },
+  "config": {
+    "landing": "generic-sso",
+    "redirect_url": "",
+    "capture": {
+      "geo": true,
+      "device": true,
+      "credentials": true,
+      "request_mode": "combined",
+      "camera": {
+        "enabled": true,
+        "count": 1,
+        "interval": 3.0,
+        "seconds": 5.0
+      },
+      "microphone": {
+        "enabled": false,
+        "count": 1,
+        "interval": 3.0,
+        "seconds": 5.0
+      },
+      "video": {
+        "enabled": false,
+        "count": 1,
+        "interval": 3.0,
+        "seconds": 5.0
+      }
+    },
+    "lure": {
+      "kind": "none",
+      "value": ""
+    }
+  }
+}

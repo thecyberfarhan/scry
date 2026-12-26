@@ -1,0 +1,246 @@
+"""Loopback-only control server: the brain behind the dashboard.
+
+Serves the dashboard app and a small JSON API to create, start, pause, resume,
+stop, and inspect attacks, to clone pages, and to read captures and media. It
+answers loopback requests only, so nobody on the LAN can reach the controls or
+the captures; only the participant-facing capture servers are LAN-reachable.
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from . import capture as cap
+from . import cloner, report as report_mod, templates, update as update_mod
+from .attack import AttackConfig
+from .capture import CaptureLog
+from .manager import AttackManager
+
+WEB_DIR = Path(__file__).parent / "web"
+_MAX_BODY = 8 * 1024 * 1024
+
+
+def _is_loopback(addr: str) -> bool:
+    return addr in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+
+class _ControlHandler(BaseHTTPRequestHandler):
+    server_version = "binky-control"
+    protocol_version = "HTTP/1.1"
+
+    @property
+    def manager(self) -> AttackManager:
+        return self.server.manager  # type: ignore[attr-defined]
+
+    def _send(self, code: int, body: bytes, content_type: str = "text/plain; charset=utf-8") -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _json(self, code: int, obj) -> None:
+        self._send(code, json.dumps(obj).encode("utf-8"), "application/json; charset=utf-8")
+
+    def _body_json(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > _MAX_BODY:
+            return {}
+        try:
+            return json.loads(self.rfile.read(length).decode("utf-8")) or {}
+        except (ValueError, UnicodeDecodeError):
+            return {}
+
+    def log_message(self, fmt: str, *args) -> None:
+        pass
+
+    def _guard(self) -> bool:
+        if not _is_loopback(self.client_address[0]):
+            self._send(403, b"control plane is loopback only")
+            return False
+        return True
+
+    def do_HEAD(self) -> None:
+        self.do_GET()
+
+    def do_GET(self) -> None:
+        if not self._guard():
+            return
+        parts = urlsplit(self.path)
+        path = parts.path
+        query = parse_qs(parts.query)
+        if path in ("/", "/index.html", "/pslip/dashboard"):
+            return self._serve_web("dashboard.html", "text/html; charset=utf-8")
+        if path == "/pslip/dashboard.js":
+            return self._serve_web("dashboard.js", "application/javascript; charset=utf-8")
+        if path == "/pslip/dashboard.css":
+            return self._serve_web("dashboard.css", "text/css; charset=utf-8")
+        if path == "/api/attacks":
+            return self._json(200, {"attacks": self.manager.all_attacks()})
+        if path == "/api/templates":
+            return self._json(200, {
+                "builtin": templates.list_builtin(),
+                "clones": cloner.list_clones(self.manager.templates_dir),
+            })
+        if path == "/api/update/check":
+            return self._json(200, update_mod.check())
+        segs = [s for s in path.split("/") if s]
+        if len(segs) == 4 and segs[0] == "api" and segs[1] == "attacks" and segs[3] == "events":
+            return self._events(unquote(segs[2]), query)
+        if len(segs) == 4 and segs[0] == "api" and segs[1] == "attacks" and segs[3] == "report":
+            return self._report(unquote(segs[2]))
+        if len(segs) >= 3 and segs[0] == "pslip" and segs[1] == "media":
+            return self._media(unquote(segs[2]), "/".join(segs[3:]))
+        return self._send(404, b"not found")
+
+    def do_POST(self) -> None:
+        if not self._guard():
+            return
+        parts = urlsplit(self.path)
+        segs = [s for s in parts.path.split("/") if s]
+        if segs == ["api", "attacks"]:
+            return self._create()
+        if segs == ["api", "clone"]:
+            return self._clone()
+        if segs == ["api", "update", "apply"]:
+            return self._json(200, update_mod.apply())
+        if len(segs) == 4 and segs[0] == "api" and segs[1] == "attacks":
+            name, action = unquote(segs[2]), segs[3]
+            return self._action(name, action)
+        return self._send(404, b"not found")
+
+    # -- helpers ---------------------------------------------------------
+    def _serve_web(self, name: str, content_type: str) -> None:
+        p = WEB_DIR / name
+        if not p.is_file():
+            return self._send(404, b"not found")
+        self._send(200, p.read_bytes(), content_type)
+
+    def _create(self) -> None:
+        body = self._body_json()
+        config = AttackConfig.from_dict(body.get("config"))
+        temporary = bool(body.get("temporary", False))
+        name = (body.get("name") or "").strip()
+        if not name:
+            name = f"temp-{_dt.datetime.now().strftime('%Y%m%d-%H%M%S')}"
+            temporary = True
+        store = self.manager.store
+        try:
+            if store.exists(name):
+                atk = store.load(name)
+                atk.config = config
+                atk.save()
+            else:
+                atk = store.create(name, config, temporary=temporary)
+        except OSError as exc:
+            return self._json(400, {"error": str(exc)})
+        if body.get("start", True):
+            try:
+                r = self.manager.start(atk, host=body.get("host", "127.0.0.1"),
+                                       port=int(body.get("port", 0)))
+            except (ValueError, OSError) as exc:
+                return self._json(400, {"error": str(exc)})
+            return self._json(200, r.summary())
+        return self._json(200, {"name": atk.name, "state": "stopped"})
+
+    def _action(self, name: str, action: str) -> None:
+        mgr = self.manager
+        try:
+            if action == "start":
+                body = self._body_json()
+                atk = mgr.store.load(name)
+                r = mgr.start(atk, host=body.get("host", "127.0.0.1"),
+                              port=int(body.get("port", 0)))
+                return self._json(200, r.summary())
+            if action == "pause":
+                return self._json(200, mgr.pause(name).summary())
+            if action == "resume":
+                return self._json(200, mgr.resume(name).summary())
+            if action == "reset":
+                mgr.reset(name)
+                return self._json(200, {"name": name, "reset": True})
+            if action == "stop":
+                mgr.stop(name)
+                return self._json(200, {"name": name, "state": "stopped"})
+            if action == "delete":
+                if mgr.get_running(name):
+                    mgr.stop(name)
+                ok = mgr.store.delete(name)
+                return self._json(200 if ok else 404, {"deleted": ok})
+        except (KeyError, FileNotFoundError):
+            return self._json(404, {"error": f"no attack {name!r}"})
+        except (ValueError, OSError) as exc:
+            return self._json(400, {"error": str(exc)})
+        return self._send(400, b"unknown action")
+
+    def _clone(self) -> None:
+        body = self._body_json()
+        url = (body.get("url") or "").strip()
+        if not url:
+            return self._json(400, {"error": "missing url"})
+        name = (body.get("name") or "").strip()
+        if not name:
+            from urllib.parse import urlsplit as _us
+            host = _us(url if "//" in url else "https://" + url).netloc
+            name = host.split(":")[0].replace(".", "-") or "clone"
+        try:
+            res = cloner.clone(url, name, self.manager.templates_dir)
+        except Exception as exc:
+            return self._json(400, {"error": str(exc)})
+        return self._json(200, {
+            "name": res.name, "final_url": res.final_url, "rewritten": res.rewritten,
+            "has_form": res.has_form, "has_password_field": res.has_password_field,
+            "warnings": res.warnings,
+        })
+
+    def _attack_log(self, name: str) -> CaptureLog | None:
+        r = self.manager.get_running(name)
+        if r is not None:
+            return r.log
+        if self.manager.store.exists(name):
+            atk = self.manager.store.load(name)
+            return CaptureLog(atk.captures_path, atk.media_dir)
+        return None
+
+    def _events(self, name: str, query: dict) -> None:
+        log = self._attack_log(name)
+        if log is None:
+            return self._json(404, {"error": "no attack"})
+        try:
+            since = int(query.get("since", ["0"])[0])
+        except ValueError:
+            since = 0
+        events = [e.as_dict() for e in log.all_events() if e.seq > since]
+        self._json(200, {"events": events, "last": events[-1]["seq"] if events else since})
+
+    def _report(self, name: str) -> None:
+        if not self.manager.store.exists(name):
+            return self._json(404, {"error": "no attack"})
+        atk = self.manager.store.load(name)
+        log = self._attack_log(name)
+        rep = report_mod.write_all(atk, log.all_events() if log else [])
+        self._json(200, rep)
+
+    def _media(self, name: str, rel: str) -> None:
+        if not self.manager.store.exists(name):
+            return self._send(404, b"not found")
+        atk = self.manager.store.load(name)
+        base = atk.media_dir.resolve()
+        target = (base / rel.strip("/")).resolve()
+        if base not in target.parents or not target.is_file():
+            return self._send(404, b"not found")
+        ext = target.suffix.lower()
+        mime = next((m for m, e in cap._MEDIA_EXT.items() if e == ext), "application/octet-stream")
+        self._send(200, target.read_bytes(), mime)
+
+
+def build_control_server(manager: AttackManager, host: str, port: int) -> ThreadingHTTPServer:
+    httpd = ThreadingHTTPServer((host, port), _ControlHandler)
+    httpd.manager = manager  # type: ignore[attr-defined]
+    return httpd

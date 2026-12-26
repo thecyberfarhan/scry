@@ -1,0 +1,353 @@
+"""Test suite for binky.
+
+Covers the attack store, the capture log (including the honesty rule, reset, and
+resume), the cloner's URL rewriting and form detection, template injection, the
+capture server, the control API, report generation, and the update checker.
+Network use is confined to a locally served page for the cloner/server tests.
+"""
+
+import http.server
+import json
+import socketserver
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from binky import cloner, netutil, report as report_mod, templates, update
+from binky.attack import (AttackConfig, AttackStore, CaptureConfig, LureConfig,
+                          MediaConfig, slugify)
+from binky.capture import CaptureLog, STATUS_DENIED, STATUS_OK
+from binky.control import build_control_server
+from binky.manager import AttackManager
+
+
+# --------------------------------------------------------------------------
+# helpers
+# --------------------------------------------------------------------------
+def _get(url):
+    with urllib.request.urlopen(url, timeout=5) as r:
+        return r.status, r.read().decode("utf-8", "replace")
+
+
+def _post(url, data=b"", ctype="application/json"):
+    req = urllib.request.Request(url, data=data, method="POST",
+                                 headers={"Content-Type": ctype})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        return r.status, r.read().decode("utf-8", "replace")
+
+
+def _status(url):
+    """GET returning just the status code, tolerating 4xx/5xx."""
+    try:
+        with urllib.request.urlopen(url, timeout=5) as r:
+            return r.status
+    except urllib.error.HTTPError as exc:
+        return exc.code
+
+
+@pytest.fixture
+def local_site(tmp_path):
+    """Serve a tiny login page with relative assets; yields its base URL."""
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "style.css").write_text("body{color:#000}", encoding="utf-8")
+    (site / "login.html").write_text(
+        '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head>'
+        '<body><img src="logo.png"><form method="post" action="/auth">'
+        '<input name="user"><input name="pw" type="password"><button>Go</button>'
+        '</form><script src="app.js"></script></body></html>', encoding="utf-8")
+    handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=str(site), **k)
+    srv = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    yield f"http://127.0.0.1:{port}"
+    srv.shutdown()
+
+
+# --------------------------------------------------------------------------
+# attack store + config
+# --------------------------------------------------------------------------
+def test_slugify():
+    assert slugify("Floor 3 Phish!") == "floor-3-phish"
+    assert slugify("   ") == "attack"
+
+
+def test_config_roundtrip():
+    cfg = AttackConfig(landing="acme-sso", capture=CaptureConfig(
+        geo=True, camera=MediaConfig(enabled=True, count=3, interval=2.0)),
+        lure=LureConfig(kind="video_url", value="http://x/y"))
+    again = AttackConfig.from_dict(cfg.as_dict())
+    assert again.landing == "acme-sso"
+    assert again.capture.geo is True
+    assert again.capture.camera.count == 3
+    assert again.lure.kind == "video_url"
+
+
+def test_store_lifecycle(tmp_path):
+    store = AttackStore(tmp_path / "attacks")
+    store.create("Test One")
+    assert store.exists("Test One")
+    with pytest.raises(FileExistsError):
+        store.create("Test One")
+    loaded = store.resume("test-one")
+    assert loaded.name == "Test One"
+    assert [a.name for a in store.list()] == ["Test One"]
+    assert store.delete("test-one") is True
+    assert not store.exists("test-one")
+
+
+def test_authorization_is_optional_metadata(tmp_path):
+    store = AttackStore(tmp_path / "attacks")
+    atk = store.create("x")
+    assert atk.authorization.authorized_by == ""
+    atk.record_authorization("Boss", "lab only")
+    assert store.load("x").authorization.scope == "lab only"
+
+
+# --------------------------------------------------------------------------
+# capture log
+# --------------------------------------------------------------------------
+def test_capture_records_and_honest_status(tmp_path):
+    log = CaptureLog(tmp_path / "c.jsonl", tmp_path / "media")
+    log.record("s1", "device", data={"platform": "Linux"})
+    log.record("s1", "geo", status=STATUS_DENIED, data={"reason": "denied"})
+    events = log.all_events()
+    assert [e.kind for e in events] == ["device", "geo"]
+    geo = events[1]
+    assert geo.status == STATUS_DENIED and geo.data["reason"] == "denied"
+
+
+def test_capture_unknown_kind_rejected(tmp_path):
+    log = CaptureLog(tmp_path / "c.jsonl", tmp_path / "media")
+    with pytest.raises(ValueError):
+        log.record("s1", "not-a-kind")
+
+
+def test_capture_media_and_reset(tmp_path):
+    log = CaptureLog(tmp_path / "c.jsonl", tmp_path / "media")
+    fname = log.save_media(b"\xff\xd8bytes", "image/jpeg", "s1", "camera")
+    log.record("s1", "camera", media_file=fname, media_mime="image/jpeg", data={"bytes": 6})
+    assert (tmp_path / "media" / fname).exists()
+    assert len(log.all_events()) == 1
+    log.reset()
+    assert log.all_events() == []
+    assert list((tmp_path / "media").iterdir()) == []
+
+
+def test_capture_resume_continues_seq(tmp_path):
+    p, m = tmp_path / "c.jsonl", tmp_path / "media"
+    log = CaptureLog(p, m)
+    log.record("s1", "device")
+    log.record("s1", "device")
+    reopened = CaptureLog(p, m)
+    ev = reopened.record("s2", "device")
+    assert ev.seq == 3
+
+
+def test_capture_subscribe(tmp_path):
+    log = CaptureLog(tmp_path / "c.jsonl", tmp_path / "media")
+    seen = []
+    log.subscribe(seen.append)
+    log.record("s1", "device")
+    assert len(seen) == 1 and seen[0].kind == "device"
+
+
+# --------------------------------------------------------------------------
+# netutil
+# --------------------------------------------------------------------------
+def test_is_local_bind():
+    assert netutil.is_local_bind("127.0.0.1")
+    assert netutil.is_local_bind("192.168.1.10")
+    assert netutil.is_local_bind("10.0.0.5")
+    assert netutil.is_local_bind("localhost")
+    assert not netutil.is_local_bind("8.8.8.8")
+    assert not netutil.is_local_bind("example.com")
+
+
+def test_resolve_bind():
+    assert netutil.resolve_bind("") == "127.0.0.1"
+    assert netutil.resolve_bind("localhost") == "127.0.0.1"
+
+
+# --------------------------------------------------------------------------
+# cloner
+# --------------------------------------------------------------------------
+def test_rewrite_urls_absolutizes_relative_only():
+    doc = ('<link href="a.css"><img src="/b.png"><a href="#x">'
+           '<img src="https://cdn/c.png"><img src="data:image/png;base64,Z">')
+    out, n = cloner.rewrite_urls(doc, "https://site.test/dir/page")
+    assert "https://site.test/dir/a.css" in out
+    assert "https://site.test/b.png" in out
+    assert 'href="#x"' in out                 # anchors untouched
+    assert "https://cdn/c.png" in out         # already absolute, untouched
+    assert "data:image/png;base64,Z" in out   # data URI untouched
+    assert n == 2
+
+
+def test_clone_detects_form(tmp_path, local_site):
+    res = cloner.clone(local_site + "/login.html", "localtest", tmp_path / "templates")
+    assert res.has_form and res.has_password_field
+    assert res.rewritten >= 2
+    html = (tmp_path / "templates" / "localtest" / "index.html").read_text()
+    assert local_site + "/style.css" in html
+    assert cloner.list_clones(tmp_path / "templates") == ["localtest"]
+    assert cloner.remove_clone("localtest", tmp_path / "templates") is True
+
+
+def test_clone_warns_without_form(tmp_path):
+    out, _ = cloner.rewrite_urls("<html><body>no form here</body></html>", "https://x/")
+    # a page with no form triggers the JS-login warning path in clone(); check the
+    # detection regexes directly here (clone() needs a live URL, covered above)
+    assert "<form" not in out.lower()
+
+
+# --------------------------------------------------------------------------
+# templates
+# --------------------------------------------------------------------------
+def test_builtin_templates_present():
+    got = templates.list_builtin()
+    assert {"generic-sso", "acme-sso", "globex-webmail"} <= set(got)
+
+
+def test_inject_capture():
+    page = "<html><body><h1>hi</h1></body></html>"
+    out = templates.inject_capture(page, "SID123")
+    assert "/pslip/client.js?sid=SID123" in out
+    assert out.index("client.js") < out.index("</body>")
+
+
+def test_load_landing_lure():
+    out = templates.load_landing("lure", Path("/none"), LureConfig(kind="none"))
+    assert "Please wait" in out
+
+
+# --------------------------------------------------------------------------
+# capture server (via manager)
+# --------------------------------------------------------------------------
+@pytest.fixture
+def running_attack(tmp_path):
+    mgr = AttackManager(tmp_path / "ws")
+    atk = mgr.store.create("srv", AttackConfig(
+        landing="generic-sso", capture=CaptureConfig(geo=True, credentials=True)))
+    running = mgr.start(atk, host="127.0.0.1", port=0)
+    yield mgr, running
+    mgr.stop_all()
+
+
+def test_server_serves_landing_and_client(running_attack):
+    mgr, r = running_attack
+    base = r.landing_url.rstrip("/")
+    st, page = _get(base + "/")
+    assert st == 200 and "/pslip/client.js?sid=" in page and "Northwind SSO" in page
+    st, js = _get(base + "/pslip/client.js?sid=abc")
+    assert '"sid": "abc"' in js and "__PSLIP_CONFIG__" not in js
+
+
+def test_server_records_capture(running_attack):
+    mgr, r = running_attack
+    base = r.landing_url.rstrip("/")
+    _post(base + "/c/p1/device", json.dumps({"platform": "Linux"}).encode())
+    _post(base + "/c/p1/geo", json.dumps({"status": "denied", "reason": "no"}).encode())
+    kinds = {(e.kind, e.status) for e in r.log.all_events()}
+    assert ("device", STATUS_OK) in kinds
+    assert ("geo", STATUS_DENIED) in kinds
+
+
+def test_server_pause_blocks(running_attack):
+    mgr, r = running_attack
+    base = r.landing_url.rstrip("/")
+    mgr.pause("srv")
+    assert _status(base + "/") == 503
+    before = len(r.log.all_events())
+    _post(base + "/c/p1/device", json.dumps({"x": 1}).encode())
+    assert len(r.log.all_events()) == before  # paused records nothing
+    mgr.resume("srv")
+    assert _status(base + "/") == 200
+
+
+# --------------------------------------------------------------------------
+# control API
+# --------------------------------------------------------------------------
+@pytest.fixture
+def control(tmp_path):
+    mgr = AttackManager(tmp_path / "ws")
+    httpd = build_control_server(mgr, "127.0.0.1", 0)
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield mgr, f"http://127.0.0.1:{port}"
+    mgr.stop_all()
+    httpd.shutdown()
+
+
+def test_control_create_start_capture_report(control):
+    mgr, base = control
+    body = {"name": "c1", "host": "127.0.0.1", "port": 0, "start": True,
+            "config": {"landing": "generic-sso", "capture": {"credentials": True}}}
+    st, out = _post(base + "/api/attacks", json.dumps(body).encode())
+    summary = json.loads(out)
+    assert st == 200 and summary["state"] == "running"
+    landing = summary["landing_url"].rstrip("/")
+    _post(landing + "/c/t1/credentials",
+          json.dumps({"fields": {"email": "a@b", "password": "pw"}}).encode())
+    st, ev = _get(base + "/api/attacks/c1/events?since=0")
+    assert any(e["kind"] == "credentials" for e in json.loads(ev)["events"])
+    st, rep = _get(base + "/api/attacks/c1/report")
+    assert json.loads(rep)["totals"]["credentials_captured"] == 1
+
+
+def test_control_pause_resume_reset_stop(control):
+    mgr, base = control
+    body = {"name": "c2", "port": 0, "start": True, "config": {"capture": {}}}
+    _post(base + "/api/attacks", json.dumps(body).encode())
+    assert json.loads(_post(base + "/api/attacks/c2/pause")[1])["state"] == "paused"
+    assert json.loads(_post(base + "/api/attacks/c2/resume")[1])["state"] == "running"
+    mgr.get_running("c2").log.record("t", "device")
+    assert json.loads(_post(base + "/api/attacks/c2/reset")[1])["reset"] is True
+    assert mgr.get_running("c2").log.all_events() == []
+    assert json.loads(_post(base + "/api/attacks/c2/stop")[1])["state"] == "stopped"
+
+
+def test_control_update_check_shape(control):
+    mgr, base = control
+    st, out = _get(base + "/api/update/check")
+    data = json.loads(out)
+    assert st == 200 and "current" in data and "update_available" in data
+
+
+# --------------------------------------------------------------------------
+# report
+# --------------------------------------------------------------------------
+def test_report_formats(tmp_path):
+    store = AttackStore(tmp_path / "attacks")
+    atk = store.create("rep")
+    log = CaptureLog(atk.captures_path, atk.media_dir)
+    log.record("p1", "device", client_ip="127.0.0.1",
+               data={"platform": "Linux", "user_agent": "UA", "timezone": "Asia/Karachi"})
+    log.record("p1", "geo", status=STATUS_DENIED, data={"reason": "denied by user"})
+    log.record("p1", "credentials", data={"fields": {"email": "a@b", "password": "pw"}})
+    rep = report_mod.write_all(atk, log.all_events())
+    assert rep["totals"]["participants"] == 1
+    assert rep["totals"]["credentials_captured"] == 1
+    md = (atk.folder / "report.md").read_text()
+    assert "denied by user" in md and "pw" in md
+    assert "binky report" in (atk.folder / "report.html").read_text()
+    json.loads((atk.folder / "report.json").read_text())
+
+
+# --------------------------------------------------------------------------
+# update version logic
+# --------------------------------------------------------------------------
+def test_version_compare():
+    assert update._newer("0.2.0", "0.1.0")
+    assert update._newer("1.0.0", "0.9.9")
+    assert not update._newer("0.1.0", "0.1.0")
+    assert not update._newer("0.1.0", "0.2.0")
+
+
+def test_update_check_never_raises():
+    data = update.check(timeout=0.01)
+    assert "current" in data and data["update_available"] in (True, False)

@@ -1,0 +1,135 @@
+{
+  "attack": "sample-office-drill",
+  "created_at": "2026-12-26T18:00:10+00:00",
+  "authorization": {
+    "authorized_by": "J. Rivera, IT Security",
+    "scope": "Internal phishing-awareness drill, 3rd floor staff, Dec 2026 (written approval on file)",
+    "note": "",
+    "recorded_at": "2026-12-26T18:00:10+00:00"
+  },
+  "config": {
+    "landing": "generic-sso",
+    "redirect_url": "",
+    "capture": {
+      "geo": true,
+      "device": true,
+      "credentials": true,
+      "request_mode": "combined",
+      "camera": {
+        "enabled": true,
+        "count": 1,
+        "interval": 3.0,
+        "seconds": 5.0
+      },
+      "microphone": {
+        "enabled": false,
+        "count": 1,
+        "interval": 3.0,
+        "seconds": 5.0
+      },
+      "video": {
+        "enabled": false,
+        "count": 1,
+        "interval": 3.0,
+        "seconds": 5.0
+      }
+    },
+    "lure": {
+      "kind": "none",
+      "value": ""
+    }
+  },
+  "totals": {
+    "participants": 2,
+    "events": 11,
+    "credentials_captured": 1
+  },
+  "participants": [
+    {
+      "sid": "a1b2c3d4",
+      "first_seen": "2026-12-26T18:00:10.248377+00:00",
+      "client_ip": "192.168.1.47",
+      "device": {
+        "platform": "Win32",
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0",
+        "timezone": "America/Chicago",
+        "languages": [
+          "en-US"
+        ],
+        "hardware_concurrency": 8,
+        "screen": {
+          "width": 1920,
+          "height": 1080
+        },
+        "battery": {
+          "level": 0.62,
+          "charging": false
+        }
+      },
+      "geo": {
+        "status": "ok",
+        "latitude": 41.8781,
+        "longitude": -87.6298,
+        "accuracy_m": 18
+      },
+      "permissions": [
+        {
+          "feature": "geolocation",
+          "status": "granted",
+          "detail": ""
+        },
+        {
+          "feature": "camera+microphone",
+          "status": "unavailable",
+          "detail": "NotFoundError"
+        }
+      ],
+      "media": {
+        "camera": [],
+        "audio": [],
+        "video": []
+      },
+      "credentials": [
+        {
+          "email": "dana.m@northwind.example",
+          "password": "Autumn2026!",
+          "remember": "on"
+        }
+      ]
+    },
+    {
+      "sid": "e5f6a7b8",
+      "first_seen": "2026-12-26T18:00:10.249365+00:00",
+      "client_ip": "192.168.1.63",
+      "device": {
+        "platform": "iPhone",
+        "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4) Safari",
+        "timezone": "America/Chicago",
+        "languages": [
+          "en-US"
+        ],
+        "screen": {
+          "width": 390,
+          "height": 844
+        }
+      },
+      "geo": {
+        "status": "denied",
+        "reason": "User denied Geolocation"
+      },
+      "permissions": [
+        {
+          "feature": "geolocation",
+          "status": "denied",
+          "detail": ""
+        }
+      ],
+      "media": {
+        "camera": [],
+        "audio": [],
+        "video": []
+      },
+      "credentials": []
+    }
+  ]
+}
