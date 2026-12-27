@@ -1,4 +1,4 @@
-"""Test suite for binky.
+"""Test suite for kiddekit.
 
 Covers the attack store, the capture log (including the honesty rule, reset, and
 resume), the cloner's URL rewriting and form detection, template injection, the
@@ -16,12 +16,12 @@ from pathlib import Path
 
 import pytest
 
-from binky import cloner, netutil, report as report_mod, templates, update
-from binky.attack import (AttackConfig, AttackStore, CaptureConfig, LureConfig,
+from kiddekit import cloner, netutil, report as report_mod, templates, update
+from kiddekit.attack import (AttackConfig, AttackStore, CaptureConfig, LureConfig,
                           MediaConfig, slugify)
-from binky.capture import CaptureLog, STATUS_DENIED, STATUS_OK
-from binky.control import build_control_server
-from binky.manager import AttackManager
+from kiddekit.capture import CaptureLog, STATUS_DENIED, STATUS_OK
+from kiddekit.control import build_control_server
+from kiddekit.manager import AttackManager
 
 
 # --------------------------------------------------------------------------
@@ -334,7 +334,7 @@ def test_report_formats(tmp_path):
     assert rep["totals"]["credentials_captured"] == 1
     md = (atk.folder / "report.md").read_text()
     assert "denied by user" in md and "pw" in md
-    assert "binky report" in (atk.folder / "report.html").read_text()
+    assert "kiddekit report" in (atk.folder / "report.html").read_text()
     json.loads((atk.folder / "report.json").read_text())
 
 

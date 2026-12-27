@@ -87,7 +87,7 @@ def banner(running: "RunningAttack") -> str:
         bits.append("creds")
     rule = "-" * 60
     lines = [
-        _c("bin", _BOLD) + _c("ky", _ACCENT),
+        _c("kidde", _BOLD) + _c("kit", _ACCENT),
         _c(rule, _DIM),
         f"attack   : {running.attack.name}",
         f"link     : {_c(running.landing_url, _BOLD)}",

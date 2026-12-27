@@ -6,8 +6,8 @@ build/
 dist/
 .pytest_cache/
 
-# binky runtime
-binky-workspace/
+# kiddekit runtime
+kiddekit-workspace/
 pslip-workspace/
 .terms-accepted
 

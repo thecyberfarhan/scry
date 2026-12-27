@@ -81,7 +81,7 @@ def load_landing(landing: str, workspace_templates: Path, lure: LureConfig) -> s
         name = landing.split(":", 1)[1]
         path = clone_dir(workspace_templates, name) / "index.html"
         if not path.exists():
-            raise FileNotFoundError(f"no clone named {name!r}; run `binky clone` first")
+            raise FileNotFoundError(f"no clone named {name!r}; run `kiddekit clone` first")
         return path.read_text(encoding="utf-8", errors="replace")
     path = _builtin_path(landing)
     if not path.exists():

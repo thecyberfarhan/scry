@@ -1,4 +1,4 @@
-"""Command-line interface for binky.
+"""Command-line interface for kiddekit.
 
   dashboard    start the loopback control panel (drive everything from the web UI)
   serve        run a single attack from the CLI and stream captures to the terminal
@@ -25,7 +25,7 @@ from .control import build_control_server
 from .manager import AttackManager
 
 _TERMS = """\
-binky - terms of use
+kiddekit - terms of use
 -----------------------------
 This toolkit captures location, device, camera, microphone, and credentials
 from a browser, for AUTHORIZED security testing and training only. It binds to
@@ -84,7 +84,7 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
         print(f"error: could not bind 127.0.0.1:{args.port}: {exc}", file=sys.stderr)
         return 2
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
-    print(f"binky control panel: {url}")
+    print(f"kiddekit control panel: {url}")
     print("loopback only. Ctrl-C to stop (this also stops running attacks).")
     try:
         httpd.serve_forever()
@@ -152,7 +152,7 @@ def cmd_clone(args: argparse.Namespace) -> int:
           f"scripts: {result.script_count}")
     for w in result.warnings:
         print(f"  warning: {w}")
-    print(f"\nuse it with:  binky serve -a <name> --landing clone:{name}")
+    print(f"\nuse it with:  kiddekit serve -a <name> --landing clone:{name}")
     return 0
 
 
@@ -165,7 +165,7 @@ def _default_clone_name(url: str) -> str:
 def cmd_clones(args: argparse.Namespace) -> int:
     names = cloner.list_clones(_workspace(args) / "templates")
     if not names:
-        print("no clones yet. make one with: binky clone <url>")
+        print("no clones yet. make one with: kiddekit clone <url>")
         return 0
     for n in names:
         print(n)
@@ -249,11 +249,11 @@ def _add_attack_flags(s: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="binky", description=__doc__,
+    p = argparse.ArgumentParser(prog="kiddekit", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--version", action="version", version=f"binky {__version__}")
-    p.add_argument("--workspace", default="./binky-workspace",
-                   help="workspace folder for attacks and clones (default ./binky-workspace)")
+    p.add_argument("--version", action="version", version=f"kiddekit {__version__}")
+    p.add_argument("--workspace", default="./kiddekit-workspace",
+                   help="workspace folder for attacks and clones (default ./kiddekit-workspace)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     d = sub.add_parser("dashboard", help="start the loopback control panel")

@@ -3,9 +3,9 @@
 One capture server runs per active attack, on that attack's own host/port. It
 serves the landing page and the participant-side capture script, and receives
 captures. It does not serve the operator dashboard; that is a separate,
-loopback-only control server (:mod:`binky.control`).
+loopback-only control server (:mod:`kiddekit.control`).
 
-Binding is loopback or private-LAN only (:mod:`binky.netutil`); there
+Binding is loopback or private-LAN only (:mod:`kiddekit.netutil`); there
 is no tunnelling. While an attack is paused, the landing page is withheld and
 captures are ignored.
 """
@@ -32,7 +32,7 @@ _MEDIA_KINDS = {cap.KIND_CAMERA, cap.KIND_AUDIO, cap.KIND_VIDEO}
 
 
 class _CaptureHandler(BaseHTTPRequestHandler):
-    server_version = "binky"
+    server_version = "kiddekit"
     protocol_version = "HTTP/1.1"
 
     @property

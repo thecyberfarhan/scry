@@ -29,7 +29,7 @@ def _is_loopback(addr: str) -> bool:
 
 
 class _ControlHandler(BaseHTTPRequestHandler):
-    server_version = "binky-control"
+    server_version = "kiddekit-control"
     protocol_version = "HTTP/1.1"
 
     @property

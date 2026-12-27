@@ -1,4 +1,4 @@
-/* binky control panel (loopback only).
+/* kiddekit control panel (loopback only).
  * Create/start/pause/resume/stop attacks and watch captures live.
  * It only ever shows what a capture server actually recorded. */
 (function () {
@@ -172,8 +172,11 @@
   function feedLine(ev) {
     var cls = { ok: "ok", denied: "warn", unavailable: "unavailable", error: "error" }[ev.status] || "";
     var ts = esc((ev.ts.split("T")[1] || "").slice(0, 8));
-    return '<div class="row"><span class="ts">' + ts + '</span> <span class="sid">[' +
-      esc(ev.sid.slice(0, 8)) + ']</span> <span class="' + cls + '">' + describe(ev) + "</span></div>";
+    var rowCls = "row" + (ev.kind === "credentials" ? " cred" : "");
+    return '<div class="' + rowCls + '"><span class="ts">' + ts + "</span>" +
+      '<span class="chip chip-' + esc(ev.kind) + '">' + esc(ev.kind) + "</span>" +
+      '<span class="sid">' + esc(ev.sid.slice(0, 8)) + "</span>" +
+      '<span class="txt ' + cls + '">' + describe(ev) + "</span></div>";
   }
 
   function describe(ev) {
@@ -341,7 +344,7 @@
       document.getElementById("do-update").onclick = function () {
         post("/api/update/apply", {}).then(function (r) {
           toast(r.message || (r.ok ? "updated" : "update failed"), !r.ok);
-          if (r.ok) { pop.remove(); if (r.restart_needed) toast("restart binky to load the update"); }
+          if (r.ok) { pop.remove(); if (r.restart_needed) toast("restart kiddekit to load the update"); }
         });
       };
     }).catch(function () {});

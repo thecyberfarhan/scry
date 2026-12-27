@@ -1,4 +1,4 @@
-/* binky participant-side capture script.
+/* kiddekit participant-side capture script.
  *
  * Served into the landing page. Everything here rides on the browser's own
  * permission prompts: geolocation and getUserMedia both show the native "Allow"

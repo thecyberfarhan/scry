@@ -1,4 +1,4 @@
-"""binky: a localhost/LAN security-awareness lab.
+"""kiddekit: a localhost/LAN security-awareness lab.
 
 Demonstrates, for authorized training and testing only, how much a browser
 hands over the moment someone clicks "Allow" or submits a login form:
