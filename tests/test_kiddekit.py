@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from kiddekit import cloner, netutil, report as report_mod, templates, update
+from kiddekit import cloner, enrich, netutil, report as report_mod, templates, update
 from kiddekit.attack import (AttackConfig, AttackStore, CaptureConfig, LureConfig,
                           MediaConfig, slugify)
 from kiddekit.capture import CaptureLog, STATUS_DENIED, STATUS_OK
@@ -351,3 +351,80 @@ def test_version_compare():
 def test_update_check_never_raises():
     data = update.check(timeout=0.01)
     assert "current" in data and data["update_available"] in (True, False)
+
+
+def test_parse_user_agent_desktop_chrome():
+    ua = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+          "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+    r = enrich.parse_user_agent(ua)
+    assert r["browser"] == "Chrome" and r["browser_version"].startswith("120")
+    assert r["os"] == "Windows" and r["os_version"] == "10/11"
+    assert r["device_type"] == "desktop" and r["engine"] == "Blink"
+
+
+def test_parse_user_agent_iphone_safari():
+    ua = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) "
+          "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1")
+    r = enrich.parse_user_agent(ua)
+    assert r["os"] == "iOS" and r["os_version"] == "17.5"
+    assert r["browser"] == "Safari" and r["device_type"] == "mobile"
+
+
+def test_parse_user_agent_edge_not_chrome():
+    ua = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+          "Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0")
+    assert enrich.parse_user_agent(ua)["browser"] == "Edge"
+
+
+def test_parse_user_agent_empty_is_all_none():
+    r = enrich.parse_user_agent(None)
+    assert all(v is None for v in r.values())
+
+
+def test_classify_ip_scopes():
+    assert enrich.classify_ip("127.0.0.1")["scope"] == "loopback"
+    assert enrich.classify_ip("192.168.1.5")["scope"] == "private"
+    assert enrich.classify_ip("100.64.0.1")["scope"] == "cgnat"
+    assert enrich.classify_ip("8.8.8.8")["scope"] == "public"
+    assert enrich.classify_ip("not-an-ip")["scope"] == "unknown"
+    assert enrich.classify_ip("")["scope"] == "unknown"
+
+
+def test_build_profile_dossier_and_raw():
+    events = [
+        {"kind": "connect", "status": "ok", "sid": "t1", "client_ip": "8.8.8.8",
+         "ts": "2026-01-01T00:00:00", "data": {"href": "https://x.test/"}},
+        {"kind": "device", "status": "ok", "sid": "t1", "client_ip": "8.8.8.8",
+         "ts": "2026-01-01T00:00:01", "data": {
+             "user_agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/120.0.0.0 Safari/537.36",
+             "platform": "Win32", "timezone": "America/Chicago",
+             "hardware_concurrency": 8, "device_memory": 16,
+             "screen": {"width": 1920, "height": 1080}}},
+        {"kind": "geo", "status": "ok", "sid": "t1", "client_ip": "8.8.8.8",
+         "ts": "2026-01-01T00:00:02",
+         "data": {"latitude": 41.88, "longitude": -87.62, "accuracy_m": 22}},
+        {"kind": "credentials", "status": "ok", "sid": "t1", "client_ip": "8.8.8.8",
+         "ts": "2026-01-01T00:00:03", "data": {"fields": {"email": "a@x.test", "password": "pw"}}},
+    ]
+    prof = enrich.build_profile("t1", events)
+    en = prof["enriched"]
+    assert en["browser"] == "Chrome" and en["os"] == "Windows"
+    assert en["ip"]["scope"] == "public" and en["screen"] == "1920x1080"
+    assert prof["geo"]["status"] == "ok" and "map_url" in prof["geo"]
+    assert prof["credentials"] == [{"email": "a@x.test", "password": "pw"}]
+    # raw events are always preserved beside the dossier
+    assert prof["events"] is events and len(prof["events"]) == 4
+
+
+def test_report_includes_enrichment(tmp_path):
+    store = AttackStore(tmp_path)
+    atk = store.create("osint-drill", AttackConfig())
+    log = CaptureLog(atk.captures_path, atk.media_dir)
+    log.record("t1", "device", client_ip="8.8.8.8", status=STATUS_OK, data={
+        "user_agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/121.0", "platform": "Linux"})
+    rep = report_mod.build_report(atk, log.all_events())
+    p = rep["participants"][0]
+    assert p["enriched"]["browser"] == "Firefox"
+    assert p["enriched"]["ip_scope"] == "public"
+    assert "Firefox" in report_mod.to_markdown(rep)
+    assert "Firefox" in report_mod.to_html(rep)

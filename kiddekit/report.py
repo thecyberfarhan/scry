@@ -13,6 +13,7 @@ import json
 from typing import Any
 
 from . import capture as cap
+from . import enrich
 from .capture import CaptureEvent
 from .attack import Attack
 
@@ -29,6 +30,23 @@ def _geo(events: list[CaptureEvent]) -> CaptureEvent | None:
         if ev.kind == cap.KIND_GEO:
             return ev
     return None
+
+
+def _device_read(en: dict[str, Any]) -> str:
+    """One-line human read of the parsed user-agent, blank if nothing parsed."""
+    bits = []
+    if en.get("browser"):
+        bits.append(en["browser"] + (" " + en["browser_version"] if en.get("browser_version") else ""))
+    if en.get("os"):
+        bits.append("on " + en["os"] + (" " + en["os_version"] if en.get("os_version") else ""))
+    if en.get("device_type"):
+        bits.append("(" + en["device_type"] + ")")
+    return " ".join(bits)
+
+
+def _ip_scope_suffix(p: dict[str, Any]) -> str:
+    scope = (p.get("enriched") or {}).get("ip_scope")
+    return f" ({scope})" if scope and scope != "unknown" else ""
 
 
 def _participant_summary(sid: str, events: list[CaptureEvent]) -> dict[str, Any]:
@@ -56,11 +74,14 @@ def _participant_summary(sid: str, events: list[CaptureEvent]) -> dict[str, Any]
                    "accuracy_m": geo.data.get("accuracy_m")}
     else:
         geo_out = {"status": geo.status, "reason": geo.data.get("reason", "")}
+    ua = enrich.parse_user_agent(device.get("user_agent"))
+    enriched = {**ua, "ip_scope": enrich.classify_ip(client_ip).get("scope")}
     return {
         "sid": sid,
         "first_seen": events[0].ts if events else "",
         "client_ip": client_ip,
         "device": device,
+        "enriched": enriched,
         "geo": geo_out,
         "permissions": permissions,
         "media": {k: v for k, v in media.items()},
@@ -108,6 +129,12 @@ def to_markdown(report: dict[str, Any]) -> str:
         L.append("")
         L.append(f"- First seen: {p['first_seen']}")
         L.append(f"- Client IP: {p['client_ip'] or 'unavailable'}")
+        en = p.get("enriched") or {}
+        read = _device_read(en)
+        if read:
+            L.append(f"- Device read: {read}")
+        if en.get("ip_scope") and en["ip_scope"] != "unknown":
+            L.append(f"- IP scope: {en['ip_scope']}")
         dev = p["device"]
         if dev:
             L.append(f"- User agent: {dev.get('user_agent') or 'unavailable'}")
@@ -161,7 +188,8 @@ def to_html(report: dict[str, Any]) -> str:
           <h2>Participant <code>{esc(p['sid'])}</code></h2>
           <table>
             <tr><th>First seen</th><td>{esc(p['first_seen'])}</td></tr>
-            <tr><th>Client IP</th><td>{esc(p['client_ip'] or 'unavailable')}</td></tr>
+            <tr><th>Client IP</th><td>{esc(p['client_ip'] or 'unavailable')}{esc(_ip_scope_suffix(p))}</td></tr>
+            <tr><th>Device read</th><td>{esc(_device_read(p.get('enriched') or {}) or 'unavailable')}</td></tr>
             <tr><th>User agent</th><td>{esc(dev.get('user_agent') or 'unavailable')}</td></tr>
             <tr><th>Platform</th><td>{esc(dev.get('platform') or 'unavailable')}</td></tr>
             <tr><th>Timezone</th><td>{esc(dev.get('timezone') or 'unavailable')}</td></tr>

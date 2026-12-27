@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import capture as cap
-from . import cloner, report as report_mod, templates, update as update_mod
+from . import cloner, enrich, report as report_mod, templates, update as update_mod
 from .attack import AttackConfig
 from .capture import CaptureLog
 from .manager import AttackManager
@@ -95,6 +95,8 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._events(unquote(segs[2]), query)
         if len(segs) == 4 and segs[0] == "api" and segs[1] == "attacks" and segs[3] == "report":
             return self._report(unquote(segs[2]))
+        if len(segs) == 4 and segs[0] == "api" and segs[1] == "attacks" and segs[3] == "profiles":
+            return self._profiles(unquote(segs[2]))
         if len(segs) >= 3 and segs[0] == "pslip" and segs[1] == "media":
             return self._media(unquote(segs[2]), "/".join(segs[3:]))
         return self._send(404, b"not found")
@@ -226,6 +228,22 @@ class _ControlHandler(BaseHTTPRequestHandler):
         log = self._attack_log(name)
         rep = report_mod.write_all(atk, log.all_events() if log else [])
         self._json(200, rep)
+
+    def _profiles(self, name: str) -> None:
+        log = self._attack_log(name)
+        if log is None:
+            return self._json(404, {"error": "no attack"})
+        by_sid: dict[str, list] = {}
+        order: list[str] = []
+        for ev in log.all_events():
+            d = ev.as_dict()
+            sid = d.get("sid") or "?"
+            if sid not in by_sid:
+                by_sid[sid] = []
+                order.append(sid)
+            by_sid[sid].append(d)
+        profiles = [enrich.build_profile(sid, by_sid[sid]) for sid in order]
+        self._json(200, {"profiles": profiles})
 
     def _media(self, name: str, rel: str) -> None:
         if not self.manager.store.exists(name):

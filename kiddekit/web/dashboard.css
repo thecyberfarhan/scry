@@ -105,6 +105,16 @@ section > .panel { border:0; border-radius:0; box-shadow:none; background:transp
 .shots { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
 .shots img { width:108px; border-radius:8px; border:1px solid var(--line); }
 .shots audio, .shots video { max-width:240px; }
+.part h3 { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; }
+.dossum { font-weight:400; color:var(--muted); font-size:12px; }
+.part .kv a { color:var(--clay-soft); }
+.creds-inline { color:var(--gold); font-family:var(--mono); font-weight:600; }
+.rawtog { margin-top:10px; font:inherit; font-size:11px; color:var(--muted); background:transparent;
+  border:1px solid var(--line); border-radius:6px; padding:3px 9px; cursor:pointer; }
+.rawtog:hover { color:var(--ink); border-color:var(--line2); }
+.raw { margin:8px 0 0; padding:10px 12px; background:var(--bg2); border:1px solid var(--line);
+  border-radius:8px; font:11px/1.5 var(--mono); color:var(--dim); max-height:240px; overflow:auto;
+  white-space:pre-wrap; word-break:break-word; }
 
 /* forms */
 form.create { max-width:720px; }
