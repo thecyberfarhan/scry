@@ -58,6 +58,29 @@ kiddekit --version
 
 No third-party dependencies; the Python standard library is all it needs.
 
+### Run it from your phone (Termux, no computer)
+
+Because the toolkit is pure standard-library Python, it runs straight from the
+clone with nothing to compile or pip-install. On Android you only need
+[Termux](https://termux.dev):
+
+```bash
+pkg install git
+git clone https://github.com/thecyberfarhan/kiddekit
+cd kiddekit
+sh scripts/mobile-setup.sh   # installs python + tmux if missing
+sh scripts/mobile-up.sh      # starts the control panel in a tmux session
+```
+
+`mobile-up.sh` runs the dashboard inside `tmux`, so it keeps running when you
+switch apps. Open `http://127.0.0.1:8787` in your phone's browser and switch it
+to **Desktop site**. The control panel is loopback-only; attacks you launch from
+it can bind the LAN (`host = lan`) so a second device on the same network reaches
+the lure. Re-attach to the logs with `tmux attach -t kiddekit` (detach with
+`Ctrl-b` then `d`); stop it with `tmux kill-session -t kiddekit`.
+
+The same two scripts work on any Linux or macOS box, handy for a throwaway VM.
+
 ## Usage
 
 ### Start the control panel
