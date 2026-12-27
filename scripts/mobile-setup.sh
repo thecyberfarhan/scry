@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# kiddekit mobile/desktop bootstrap.
+# scry mobile/desktop bootstrap.
 # Installs the only two things it needs (python3 + tmux), so you can run the
 # whole control panel from a phone in Termux with no computer. The toolkit
 # itself is pure standard-library Python and runs straight from this clone,
@@ -8,8 +8,8 @@
 # Usage:  sh scripts/mobile-setup.sh   (then: sh scripts/mobile-up.sh)
 set -eu
 
-say() { printf '\033[1;33m[kiddekit]\033[0m %s\n' "$1"; }
-err() { printf '\033[1;31m[kiddekit]\033[0m %s\n' "$1" >&2; }
+say() { printf '\033[1;33m[scry]\033[0m %s\n' "$1"; }
+err() { printf '\033[1;31m[scry]\033[0m %s\n' "$1" >&2; }
 
 # ---- pick a package manager -------------------------------------------------
 if [ -n "${PREFIX:-}" ] && command -v pkg >/dev/null 2>&1; then
@@ -48,7 +48,7 @@ say "python $PYV, tmux $(tmux -V 2>/dev/null | awk '{print $2}')"
 
 case "$PYV" in
   3.1[0-9]|3.[2-9][0-9]) : ;;
-  *) err "kiddekit needs Python 3.10+. Found $PYV. Update python and re-run." ;;
+  *) err "scry needs Python 3.10+. Found $PYV. Update python and re-run." ;;
 esac
 
 say "ready. start the control panel with:  sh scripts/mobile-up.sh"

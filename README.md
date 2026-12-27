@@ -1,8 +1,8 @@
-# kiddekit
+# scry
 
 > A localhost/LAN awareness lab that shows what a browser gives up on one Allow or one login: location, device, camera, mic, credentials.
 
-Social-engineering captures stay abstract to staff and students until they watch their own browser hand the data over. The tools that teach this best (Seeker, Hound, CamPhish, Zphisher) are built to be tunnelled at a stranger over the internet, which is also what makes them an attack kit rather than a training aid. kiddekit reproduces the same captures faithfully, through the browser's own permission prompts, but binds to loopback or your LAN only and has no tunnelling built in. You get the realism that teaches, without a tool you can point at the public.
+Social-engineering captures stay abstract to staff and students until they watch their own browser hand the data over. The tools that teach this best (Seeker, Hound, CamPhish, Zphisher) are built to be tunnelled at a stranger over the internet, which is also what makes them an attack kit rather than a training aid. scry reproduces the same captures faithfully, through the browser's own permission prompts, but binds to loopback or your LAN only and has no tunnelling built in. You get the realism that teaches, without a tool you can point at the public.
 
 ## At a glance
 
@@ -18,18 +18,18 @@ Social-engineering captures stay abstract to staff and students until they watch
 
 ## Why
 
-A phishing-awareness drill lands when the person sees the result: the map pin that appeared the instant they clicked "Allow", the password they just typed into a page that was not their company's. The existing tools show this, but they are designed around tunnelling to a remote victim, so they double as live attack kits and get pulled from GitHub for shipping real-brand login clones. kiddekit is built for the other half of the job: an operator running an authorized exercise on their own machine or LAN, for interns, students, and staff. It keeps the realism, drops the parts that only make sense for aiming at strangers, and never fabricates a capture.
+A phishing-awareness drill lands when the person sees the result: the map pin that appeared the instant they clicked "Allow", the password they just typed into a page that was not their company's. The existing tools show this, but they are designed around tunnelling to a remote victim, so they double as live attack kits and get pulled from GitHub for shipping real-brand login clones. scry is built for the other half of the job: an operator running an authorized exercise on their own machine or LAN, for interns, students, and staff. It keeps the realism, drops the parts that only make sense for aiming at strangers, and never fabricates a capture.
 
 ## What this shows
 
 Written for someone deciding whether to interview me. Each point is backed by something in this repo:
 
-- **The real capture surface, through the browser's own prompts.** Geolocation, device/browser fingerprint, camera frames, microphone clips, short video, and credentials, each gated by the native permission dialog with the recording indicator left on. See [`kiddekit/client.js`](kiddekit/client.js) and [`kiddekit/server.py`](kiddekit/server.py).
-- **An honesty rule, enforced.** A denied or failed prompt is recorded as `denied` / `unavailable`, never guessed and never back-filled. See [`kiddekit/capture.py`](kiddekit/capture.py) and the test [`test_capture_records_and_honest_status`](tests/test_kiddekit.py).
-- **A working cloner and template system, the GoPhish way.** Clone a page you are authorized to test at runtime, or use the shipped fictional templates; no real-brand login pages ship in the repo. See [`kiddekit/cloner.py`](kiddekit/cloner.py) and [`kiddekit/builtin_templates/`](kiddekit/builtin_templates).
-- **Loopback/LAN only, by construction.** It refuses to bind a public address and has no ngrok/cloudflared. See [`kiddekit/netutil.py`](kiddekit/netutil.py).
-- **Operator control panel and CLI.** Create, start, pause, resume, stop, and reset attacks, a live capture feed, per-tool config, and a custom port, from a web dashboard or entirely from the terminal. See [`kiddekit/control.py`](kiddekit/control.py) and [`kiddekit/cli.py`](kiddekit/cli.py).
-- **Tested and reportable.** 26 tests cover the honesty rule, cloner rewriting, pause gating, the control API, and reports; output exports as Markdown, JSON, and HTML. See [`tests/`](tests) and [`kiddekit/report.py`](kiddekit/report.py).
+- **The real capture surface, through the browser's own prompts.** Geolocation, device/browser fingerprint, camera frames, microphone clips, short video, and credentials, each gated by the native permission dialog with the recording indicator left on. See [`scry/client.js`](scry/client.js) and [`scry/server.py`](scry/server.py).
+- **An honesty rule, enforced.** A denied or failed prompt is recorded as `denied` / `unavailable`, never guessed and never back-filled. See [`scry/capture.py`](scry/capture.py) and the test [`test_capture_records_and_honest_status`](tests/test_scry.py).
+- **A working cloner and template system, the GoPhish way.** Clone a page you are authorized to test at runtime, or use the shipped fictional templates; no real-brand login pages ship in the repo. See [`scry/cloner.py`](scry/cloner.py) and [`scry/builtin_templates/`](scry/builtin_templates).
+- **Loopback/LAN only, by construction.** It refuses to bind a public address and has no ngrok/cloudflared. See [`scry/netutil.py`](scry/netutil.py).
+- **Operator control panel and CLI.** Create, start, pause, resume, stop, and reset attacks, a live capture feed, per-tool config, and a custom port, from a web dashboard or entirely from the terminal. See [`scry/control.py`](scry/control.py) and [`scry/cli.py`](scry/cli.py).
+- **Tested and reportable.** 40 tests cover the honesty rule, cloner rewriting, pause gating, the control API, and reports; output exports as Markdown, JSON, and HTML. See [`tests/`](tests) and [`scry/report.py`](scry/report.py).
 
 ## Requirements
 
@@ -43,17 +43,17 @@ Written for someone deciding whether to interview me. Each point is backed by so
 ### Arch Linux, Kali Linux, Parrot OS, macOS
 
 ```bash
-pipx install git+https://github.com/thecyberfarhan/kiddekit
-kiddekit --version
+pipx install git+https://github.com/thecyberfarhan/scry
+scry --version
 ```
 
 Or from a clone:
 
 ```bash
-git clone https://github.com/thecyberfarhan/kiddekit
-cd kiddekit
+git clone https://github.com/thecyberfarhan/scry
+cd scry
 pip install .
-kiddekit --version
+scry --version
 ```
 
 No third-party dependencies; the Python standard library is all it needs.
@@ -66,8 +66,8 @@ clone with nothing to compile or pip-install. On Android you only need
 
 ```bash
 pkg install git
-git clone https://github.com/thecyberfarhan/kiddekit
-cd kiddekit
+git clone https://github.com/thecyberfarhan/scry
+cd scry
 sh scripts/mobile-setup.sh   # installs python + tmux if missing
 sh scripts/mobile-up.sh      # starts the control panel in a tmux session
 ```
@@ -76,8 +76,8 @@ sh scripts/mobile-up.sh      # starts the control panel in a tmux session
 switch apps. Open `http://127.0.0.1:8787` in your phone's browser and switch it
 to **Desktop site**. The control panel is loopback-only; attacks you launch from
 it can bind the LAN (`host = lan`) so a second device on the same network reaches
-the lure. Re-attach to the logs with `tmux attach -t kiddekit` (detach with
-`Ctrl-b` then `d`); stop it with `tmux kill-session -t kiddekit`.
+the lure. Re-attach to the logs with `tmux attach -t scry` (detach with
+`Ctrl-b` then `d`); stop it with `tmux kill-session -t scry`.
 
 The same two scripts work on any Linux or macOS box, handy for a throwaway VM.
 
@@ -86,56 +86,56 @@ The same two scripts work on any Linux or macOS box, handy for a throwaway VM.
 ### Start the control panel
 
 ```bash
-kiddekit dashboard
+scry dashboard
 ```
 Opens the operator dashboard on `http://127.0.0.1:8787` (loopback only). Create an attack, pick the tools and a port, and start it from the browser.
 
 ### Run one attack from the CLI
 
 ```bash
-kiddekit serve -a floor3-drill --geo --camera 2 --landing generic-sso
+scry serve -a floor3-drill --geo --camera 2 --landing generic-sso
 ```
 Serves the `generic-sso` page, requests geolocation and two camera frames, and streams every capture to the terminal.
 
 ### Clone a page you are authorized to test
 
 ```bash
-kiddekit clone https://portal.example.test --name portal
-kiddekit serve -a portal-drill --landing clone:portal
+scry clone https://portal.example.test --name portal
+scry serve -a portal-drill --landing clone:portal
 ```
 Clones the page into a reusable template, then serves it. Re-run `clone` to refresh it if the original changes.
 
 ### Serve on the LAN
 
 ```bash
-kiddekit serve -a floor3-drill --host lan --port 8080 --geo --camera 1
+scry serve -a floor3-drill --host lan --port 8080 --geo --camera 1
 ```
 Binds the machine's private LAN address so devices on the same network can reach it. A public address is refused.
 
 ### Keep a target on the page for media capture
 
 ```bash
-kiddekit serve -a lobby --camera 3 --audio 1 --lure video_url --lure-value https://www.youtube.com/embed/VIDEO_ID
+scry serve -a lobby --camera 3 --audio 1 --lure video_url --lure-value https://www.youtube.com/embed/VIDEO_ID
 ```
 Shows a video so the person stays while the camera/mic captures they granted run.
 
 ### Build a report
 
 ```bash
-kiddekit report -a floor3-drill
+scry report -a floor3-drill
 ```
 Writes `report.md`, `report.json`, and `report.html` into the attack's folder.
 
 ### Explore the offline example
 
 ```bash
-kiddekit --workspace examples/demo-workspace dashboard
+scry --workspace examples/demo-workspace dashboard
 ```
 Opens a pre-recorded sample attack (two participants, captured location and credentials) with no network and no live capture needed.
 
 ## Options
 
-`kiddekit serve` flags:
+`scry serve` flags:
 
 | Flag | What it does | Default |
 |---|---|---|
@@ -158,14 +158,14 @@ Opens a pre-recorded sample attack (two participants, captured location and cred
 | `--redirect` | URL to send a target to after a credential submit | none |
 | `--authorized-by`, `--scope`, `--note` | Optional authorization metadata for the report | none |
 
-Other commands: `kiddekit dashboard [--port]`, `kiddekit clone <url> [--name]`, `kiddekit clones`, `kiddekit rmclone <name>`, `kiddekit templates`, `kiddekit attacks`, `kiddekit report -a <name>`. `--workspace` (global) sets where attacks and clones are stored.
+Other commands: `scry dashboard [--port]`, `scry clone <url> [--name]`, `scry clones`, `scry rmclone <name>`, `scry templates`, `scry attacks`, `scry report -a <name>`. `--workspace` (global) sets where attacks and clones are stored.
 
 ## Example output
 
 The terminal console during a run:
 
 ```
-kiddekit
+scry
 ------------------------------------------------------------
 attack   : floor3-drill
 link     : http://127.0.0.1:8080/
@@ -200,19 +200,19 @@ The control panel reads the raw captures into a short dossier per target. Two to
 
 ## How it works
 
-kiddekit serves a landing page (a fictional template, a clone, or a lure page) with a small capture script injected into it. The script uses the browser's own geolocation and `getUserMedia` APIs, so the target sees the native "Allow" prompt and the recording indicator behaves exactly as the browser drives it; kiddekit does nothing to hide either. Results are POSTed back to the capture server, which runs on loopback or a private LAN address. The operator watches from a loopback-only control panel or the terminal. There is no tunnelling and no detection evasion, and a result is only ever recorded if the browser actually returned it.
+scry serves a landing page (a fictional template, a clone, or a lure page) with a small capture script injected into it. The script uses the browser's own geolocation and `getUserMedia` APIs, so the target sees the native "Allow" prompt and the recording indicator behaves exactly as the browser drives it; scry does nothing to hide either. Results are POSTed back to the capture server, which runs on loopback or a private LAN address. The operator watches from a loopback-only control panel or the terminal. There is no tunnelling and no detection evasion, and a result is only ever recorded if the browser actually returned it.
 
 ## Comparison
 
 | Tool | Focus | Internet-facing by default | Ships real-brand login pages | One tool for geo + cam + creds |
 |---|---|---|---|---|
-| **kiddekit** | Awareness lab | No (loopback/LAN, no tunnel) | No (fictional templates + cloner) | Yes |
+| **scry** | Awareness lab | No (loopback/LAN, no tunnel) | No (fictional templates + cloner) | Yes |
 | Seeker / Hound | Geolocation + device | Yes (tunnels to a remote target) | n/a | No |
 | CamPhish | Camera capture | Yes (tunnels) | n/a | No |
 | Zphisher | Credential phishing | Yes (tunnels) | Yes | No |
 | GoPhish | Full phishing-campaign framework | Yes (email + hosted landing + tracking) | No (cloner + editor) | No |
 
-Use GoPhish instead when you are running a real, authorized external phishing campaign with email-sending infrastructure and tracking at scale. kiddekit is a self-contained lab for showing the captures up close, not a campaign platform.
+Use GoPhish instead when you are running a real, authorized external phishing campaign with email-sending infrastructure and tracking at scale. scry is a self-contained lab for showing the captures up close, not a campaign platform.
 
 ## Testing
 
@@ -232,11 +232,11 @@ python -m pytest
 
 ## Responsible use
 
-kiddekit is for authorized training and testing only, on your own machine or LAN, against systems and people who have consented or that you have written permission to test. A one-time terms notice is shown on first run, and the authorizing party and scope can be recorded into the report. Do not deploy it against anyone who has not agreed to be tested.
+scry is for authorized training and testing only, on your own machine or LAN, against systems and people who have consented or that you have written permission to test. A one-time terms notice is shown on first run, and the authorizing party and scope can be recorded into the report. Do not deploy it against anyone who has not agreed to be tested.
 
 ## Credits
 
-Offline place names come from a trimmed [GeoNames](https://www.geonames.org/) extract (`cities15000` and `admin1CodesASCII`), licensed CC BY 4.0. See the headers of `kiddekit/data/*.tsv`.
+Offline place names come from a trimmed [GeoNames](https://www.geonames.org/) extract (`cities15000` and `admin1CodesASCII`), licensed CC BY 4.0. See the headers of `scry/data/*.tsv`.
 
 ## License
 

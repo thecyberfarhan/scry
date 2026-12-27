@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "kiddekit"
+name = "scry"
 version = "0.1.0"
 description = "Localhost/LAN security-awareness lab: shows what a browser gives away on one Allow or one login submit. Authorized training and testing only."
 readme = "README.md"
@@ -22,14 +22,14 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/thecyberfarhan/kiddekit"
-Source = "https://github.com/thecyberfarhan/kiddekit"
+Homepage = "https://github.com/thecyberfarhan/scry"
+Source = "https://github.com/thecyberfarhan/scry"
 
 [project.scripts]
-kiddekit = "kiddekit.cli:main"
+scry = "scry.cli:main"
 
 [tool.setuptools]
-packages = ["kiddekit"]
+packages = ["scry"]
 
 [tool.setuptools.package-data]
-kiddekit = ["web/*", "builtin_templates/**/*", "data/*.tsv"]
+scry = ["web/*", "builtin_templates/**/*", "data/*.tsv"]

@@ -8,7 +8,7 @@ terminal console) as events arrive.
 Honesty rule: a capture is only ever recorded with what the browser actually
 returned. A denied permission, a timeout, or a missing field is stored with an
 explicit ``status`` ("denied" / "unavailable" / "error"), never guessed and
-never back-filled. kiddekit reports absence as absence.
+never back-filled. scry reports absence as absence.
 """
 
 from __future__ import annotations

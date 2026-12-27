@@ -1,4 +1,4 @@
-"""Test suite for kiddekit.
+"""Test suite for scry.
 
 Covers the attack store, the capture log (including the honesty rule, reset, and
 resume), the cloner's URL rewriting and form detection, template injection, the
@@ -16,12 +16,12 @@ from pathlib import Path
 
 import pytest
 
-from kiddekit import cloner, enrich, geo, netutil, report as report_mod, templates, update
-from kiddekit.attack import (AttackConfig, AttackStore, CaptureConfig, LureConfig,
+from scry import cloner, enrich, geo, netutil, report as report_mod, templates, update
+from scry.attack import (AttackConfig, AttackStore, CaptureConfig, LureConfig,
                           MediaConfig, slugify)
-from kiddekit.capture import CaptureLog, STATUS_DENIED, STATUS_OK
-from kiddekit.control import build_control_server
-from kiddekit.manager import AttackManager
+from scry.capture import CaptureLog, STATUS_DENIED, STATUS_OK
+from scry.control import build_control_server
+from scry.manager import AttackManager
 
 
 # --------------------------------------------------------------------------
@@ -216,7 +216,7 @@ def test_builtin_templates_present():
 def test_inject_capture():
     page = "<html><body><h1>hi</h1></body></html>"
     out = templates.inject_capture(page, "SID123")
-    assert "/pslip/client.js?sid=SID123" in out
+    assert "/scry/client.js?sid=SID123" in out
     assert out.index("client.js") < out.index("</body>")
 
 
@@ -242,9 +242,9 @@ def test_server_serves_landing_and_client(running_attack):
     mgr, r = running_attack
     base = r.landing_url.rstrip("/")
     st, page = _get(base + "/")
-    assert st == 200 and "/pslip/client.js?sid=" in page and "Northwind SSO" in page
-    st, js = _get(base + "/pslip/client.js?sid=abc")
-    assert '"sid": "abc"' in js and "__PSLIP_CONFIG__" not in js
+    assert st == 200 and "/scry/client.js?sid=" in page and "Northwind SSO" in page
+    st, js = _get(base + "/scry/client.js?sid=abc")
+    assert '"sid": "abc"' in js and "__SCRY_CONFIG__" not in js
 
 
 def test_server_records_capture(running_attack):
@@ -334,7 +334,7 @@ def test_report_formats(tmp_path):
     assert rep["totals"]["credentials_captured"] == 1
     md = (atk.folder / "report.md").read_text()
     assert "denied by user" in md and "pw" in md
-    assert "kiddekit report" in (atk.folder / "report.html").read_text()
+    assert "scry report" in (atk.folder / "report.html").read_text()
     json.loads((atk.folder / "report.json").read_text())
 
 

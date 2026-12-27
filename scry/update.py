@@ -16,8 +16,8 @@ from pathlib import Path
 
 from . import __version__
 
-REPO = "thecyberfarhan/kiddekit"
-_RAW = f"https://raw.githubusercontent.com/{REPO}/main/kiddekit/__init__.py"
+REPO = "thecyberfarhan/scry"
+_RAW = f"https://raw.githubusercontent.com/{REPO}/main/scry/__init__.py"
 _VER_RE = re.compile(r"""__version__\s*=\s*["']([^"']+)["']""")
 
 
@@ -48,7 +48,7 @@ def check(timeout: float = 6.0) -> dict:
     """Return update status. Never raises; network failures report quietly."""
     current = __version__
     try:
-        req = urllib.request.Request(_RAW, headers={"User-Agent": "kiddekit-update"})
+        req = urllib.request.Request(_RAW, headers={"User-Agent": "scry-update"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (own repo)
             text = resp.read().decode("utf-8", errors="replace")
         m = _VER_RE.search(text)
@@ -72,7 +72,7 @@ def apply() -> dict:
     """Pull the latest version if this is a git checkout, else give the command."""
     if not is_git_checkout():
         return {"ok": False, "method": "pipx",
-                "message": "Installed via pipx. Run:  pipx upgrade kiddekit"}
+                "message": "Installed via pipx. Run:  pipx upgrade scry"}
     try:
         proc = subprocess.run(
             ["git", "-C", str(_repo_root()), "pull", "--ff-only"],

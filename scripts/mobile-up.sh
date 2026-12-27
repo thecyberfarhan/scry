@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Launch the kiddekit control panel inside a detached tmux session, so it keeps
+# Launch the scry control panel inside a detached tmux session, so it keeps
 # running when you switch apps on your phone. The dashboard binds loopback only;
 # open it in this device's own browser. Attacks you launch from it can bind the
 # LAN (host = lan) so another device on the same network can reach the lure.
@@ -9,7 +9,7 @@ set -eu
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${1:-8787}"
-WS="$HERE/kiddekit-workspace"
+WS="$HERE/scry-workspace"
 
 command -v tmux >/dev/null 2>&1 || { echo "tmux not found; run: sh scripts/mobile-setup.sh" >&2; exit 1; }
 command -v python3 >/dev/null 2>&1 || { echo "python3 not found; run: sh scripts/mobile-setup.sh" >&2; exit 1; }
@@ -22,7 +22,7 @@ if [ ! -f "$WS/.terms-accepted" ]; then
   mkdir -p "$WS"
   cat <<'EOF'
 
-kiddekit - terms of use
+scry - terms of use
 -----------------------
 This toolkit captures location, device, camera, microphone, and credentials
 from a browser, for AUTHORIZED security testing and training only. It binds to
@@ -39,9 +39,9 @@ EOF
 fi
 
 # (Re)start the session.
-tmux kill-session -t kiddekit 2>/dev/null || true
-tmux new-session -d -s kiddekit \
-  "cd '$HERE' && python3 -m kiddekit --workspace '$WS' dashboard --port '$PORT'"
+tmux kill-session -t scry 2>/dev/null || true
+tmux new-session -d -s scry \
+  "cd '$HERE' && python3 -m scry --workspace '$WS' dashboard --port '$PORT'"
 
 # Wait for it to answer.
 i=0
@@ -52,7 +52,7 @@ while [ "$i" -lt 20 ]; do
   i=$((i+1)); sleep 0.25
 done
 
-printf '\n\033[1;33m[kiddekit]\033[0m control panel is up.\n'
+printf '\n\033[1;33m[scry]\033[0m control panel is up.\n'
 echo "  open on THIS device : http://127.0.0.1:$PORT   (set your mobile browser to 'Desktop site')"
-echo "  attach to the logs  : tmux attach -t kiddekit   (detach again: Ctrl-b then d)"
-echo "  stop everything     : tmux kill-session -t kiddekit"
+echo "  attach to the logs  : tmux attach -t scry   (detach again: Ctrl-b then d)"
+echo "  stop everything     : tmux kill-session -t scry"

@@ -118,7 +118,7 @@ def to_json(report: dict[str, Any]) -> str:
 
 def to_markdown(report: dict[str, Any]) -> str:
     L: list[str] = []
-    L.append(f"# kiddekit report: {report['attack']}")
+    L.append(f"# scry report: {report['attack']}")
     L.append("")
     auth = report["authorization"]
     L.append(f"- Created: {report['created_at']}")
@@ -234,7 +234,7 @@ def to_html(report: dict[str, Any]) -> str:
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>kiddekit report: {esc(report['attack'])}</title>
+<title>scry report: {esc(report['attack'])}</title>
 <style>
  body{{font-family:system-ui,sans-serif;max-width:900px;margin:0 auto;padding:24px;
       background:#0b1020;color:#e5e7eb}}
@@ -247,7 +247,7 @@ def to_html(report: dict[str, Any]) -> str:
  .creds{{margin:0;padding-left:18px}} .creds li{{color:#fca5a5}}
  .dim{{color:#64748b;font-size:12px}} a{{color:#93c5fd}}
 </style></head><body>
-<h1>kiddekit report</h1>
+<h1>scry report</h1>
 <div class="meta">
  Attack: <b>{esc(report['attack'])}</b><br>
  Created: {esc(report['created_at'])}<br>

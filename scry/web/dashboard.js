@@ -1,4 +1,4 @@
-/* kiddekit control panel (loopback only).
+/* scry control panel (loopback only).
  * Create/start/pause/resume/stop attacks and watch captures live.
  * It only ever shows what a capture server actually recorded. */
 (function () {
@@ -246,7 +246,7 @@
     var html = "";
     (events || []).forEach(function (ev) {
       if (!ev.media_file) return;
-      var src = "/pslip/media/" + encodeURIComponent(name) + "/" + esc(ev.media_file);
+      var src = "/scry/media/" + encodeURIComponent(name) + "/" + esc(ev.media_file);
       var label = esc(ev.kind);
       var inner;
       if (ev.kind === "camera") inner = '<img src="' + src + '" alt="' + label + ' capture">';
@@ -402,7 +402,7 @@
       document.getElementById("do-update").onclick = function () {
         post("/api/update/apply", {}).then(function (r) {
           toast(r.message || (r.ok ? "updated" : "update failed"), !r.ok);
-          if (r.ok) { pop.remove(); if (r.restart_needed) toast("restart kiddekit to load the update"); }
+          if (r.ok) { pop.remove(); if (r.restart_needed) toast("restart scry to load the update"); }
         });
       };
     }).catch(function () {});

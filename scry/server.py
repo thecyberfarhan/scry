@@ -3,9 +3,9 @@
 One capture server runs per active attack, on that attack's own host/port. It
 serves the landing page and the participant-side capture script, and receives
 captures. It does not serve the operator dashboard; that is a separate,
-loopback-only control server (:mod:`kiddekit.control`).
+loopback-only control server (:mod:`scry.control`).
 
-Binding is loopback or private-LAN only (:mod:`kiddekit.netutil`); there
+Binding is loopback or private-LAN only (:mod:`scry.netutil`); there
 is no tunnelling. While an attack is paused, the landing page is withheld and
 captures are ignored.
 """
@@ -33,7 +33,7 @@ _MEDIA_KINDS = {cap.KIND_CAMERA, cap.KIND_AUDIO, cap.KIND_VIDEO}
 
 
 class _CaptureHandler(BaseHTTPRequestHandler):
-    server_version = "kiddekit"
+    server_version = "scry"
     protocol_version = "HTTP/1.1"
 
     @property
@@ -70,9 +70,9 @@ class _CaptureHandler(BaseHTTPRequestHandler):
         query = parse_qs(parts.query)
         if path in ("/", "/index.html"):
             return self._serve_landing()
-        if path == "/pslip/client.js":
+        if path == "/scry/client.js":
             return self._serve_client_js(query.get("sid", [""])[0])
-        if path == "/pslip/lure-asset":
+        if path == "/scry/lure-asset":
             return self._serve_lure_asset()
         return self._send(404, b"not found")
 
@@ -95,7 +95,7 @@ class _CaptureHandler(BaseHTTPRequestHandler):
             return self._send(400, b"missing sid")
         js = (WEB_DIR / "client.js").read_text(encoding="utf-8")
         cfg = json.dumps(self.running.client_config(sid))
-        self._send(200, js.replace("__PSLIP_CONFIG__", cfg).encode("utf-8"),
+        self._send(200, js.replace("__SCRY_CONFIG__", cfg).encode("utf-8"),
                    "application/javascript; charset=utf-8")
 
     def _serve_lure_asset(self) -> None:

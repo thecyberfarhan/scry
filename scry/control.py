@@ -29,7 +29,7 @@ def _is_loopback(addr: str) -> bool:
 
 
 class _ControlHandler(BaseHTTPRequestHandler):
-    server_version = "kiddekit-control"
+    server_version = "scry-control"
     protocol_version = "HTTP/1.1"
 
     @property
@@ -75,11 +75,11 @@ class _ControlHandler(BaseHTTPRequestHandler):
         parts = urlsplit(self.path)
         path = parts.path
         query = parse_qs(parts.query)
-        if path in ("/", "/index.html", "/pslip/dashboard"):
+        if path in ("/", "/index.html", "/scry/dashboard"):
             return self._serve_web("dashboard.html", "text/html; charset=utf-8")
-        if path == "/pslip/dashboard.js":
+        if path == "/scry/dashboard.js":
             return self._serve_web("dashboard.js", "application/javascript; charset=utf-8")
-        if path == "/pslip/dashboard.css":
+        if path == "/scry/dashboard.css":
             return self._serve_web("dashboard.css", "text/css; charset=utf-8")
         if path == "/api/attacks":
             return self._json(200, {"attacks": self.manager.all_attacks()})
@@ -97,7 +97,7 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._report(unquote(segs[2]))
         if len(segs) == 4 and segs[0] == "api" and segs[1] == "attacks" and segs[3] == "profiles":
             return self._profiles(unquote(segs[2]))
-        if len(segs) >= 3 and segs[0] == "pslip" and segs[1] == "media":
+        if len(segs) >= 3 and segs[0] == "scry" and segs[1] == "media":
             return self._media(unquote(segs[2]), "/".join(segs[3:]))
         return self._send(404, b"not found")
 

@@ -1,4 +1,4 @@
-# kiddekit report: sample-office-drill
+# scry report: sample-office-drill
 
 - Created: 2026-12-26T18:00:10+00:00
 - Authorized by: J. Rivera, IT Security

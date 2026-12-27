@@ -6,9 +6,9 @@ build/
 dist/
 .pytest_cache/
 
-# kiddekit runtime
-kiddekit-workspace/
-pslip-workspace/
+# scry runtime
+scry-workspace/
+scry-workspace/
 .terms-accepted
 
 # os

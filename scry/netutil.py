@@ -1,4 +1,4 @@
-"""Network helpers. kiddekit binds to loopback or a private LAN address
+"""Network helpers. scry binds to loopback or a private LAN address
 only, and never opens a tunnel. These helpers enforce that choice.
 """
 

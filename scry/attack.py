@@ -5,7 +5,7 @@ test. It owns a folder on disk holding its config, every capture event
 (append-only), and any media files. Attacks are listed, loaded, resumed, and
 paused; nothing is ever overwritten silently.
 
-Folder layout (under the workspace, default ``./pslip-workspace/attacks``):
+Folder layout (under the workspace, default ``./scry-workspace/attacks``):
 
     <name>/
         attack.json          config + optional authorization note
