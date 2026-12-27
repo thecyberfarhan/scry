@@ -7,7 +7,12 @@
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --sh: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.55);
 }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--dim); background-clip: padding-box; }
+::-webkit-scrollbar-corner { background: transparent; }
 html, body { height: 100%; }
 body { margin:0; display:flex; background: var(--bg); color: var(--ink);
   font-family: var(--sans); font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased; }
@@ -102,8 +107,11 @@ section > .panel { border:0; border-radius:0; box-shadow:none; background:transp
 .kv .k { color:var(--muted); }
 .creds { margin:4px 0 0; padding-left:0; list-style:none; }
 .creds li { color:var(--gold); font-family:var(--mono); font-weight:600; }
-.shots { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
-.shots img { width:108px; border-radius:8px; border:1px solid var(--line); }
+.shots { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; }
+.shot { margin:0; display:flex; flex-direction:column; gap:4px; }
+.shot img { width:104px; height:104px; object-fit:cover; border-radius:8px; border:1px solid var(--line);
+  background:var(--card2); display:block; }
+.shot figcaption { font-size:10px; letter-spacing:.5px; text-transform:uppercase; color:var(--muted); }
 .shots audio, .shots video { max-width:240px; }
 .part h3 { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; }
 .dossum { font-weight:400; color:var(--muted); font-size:12px; }

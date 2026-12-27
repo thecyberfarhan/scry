@@ -53,7 +53,8 @@ class CaptureEvent:
     ts: str
     sid: str                      # participant session id
     kind: str
-    client_ip: str = ""
+    client_ip: str = ""           # the IP the capture server saw the connection from
+    public_ip: str = ""           # the target's public IP, when reached via a proxy/tunnel
     status: str = STATUS_OK
     data: dict[str, Any] = field(default_factory=dict)
     media_file: str = ""          # relative path under media/, if any
@@ -66,6 +67,7 @@ class CaptureEvent:
             "sid": self.sid,
             "kind": self.kind,
             "client_ip": self.client_ip,
+            "public_ip": self.public_ip,
             "status": self.status,
             "data": self.data,
             "media_file": self.media_file,
@@ -80,6 +82,7 @@ class CaptureEvent:
             sid=str(d.get("sid", "")),
             kind=str(d.get("kind", "")),
             client_ip=str(d.get("client_ip", "")),
+            public_ip=str(d.get("public_ip", "")),
             status=str(d.get("status", STATUS_OK)),
             data=dict(d.get("data", {})),
             media_file=str(d.get("media_file", "")),
@@ -159,7 +162,7 @@ class CaptureLog:
         (self.media_dir / fname).write_bytes(raw)
         return fname
 
-    def record(self, sid: str, kind: str, *, client_ip: str = "",
+    def record(self, sid: str, kind: str, *, client_ip: str = "", public_ip: str = "",
                status: str = STATUS_OK, data: dict[str, Any] | None = None,
                media_file: str = "", media_mime: str = "") -> CaptureEvent:
         if kind not in KINDS:
@@ -168,7 +171,7 @@ class CaptureLog:
             self._seq += 1
             event = CaptureEvent(
                 seq=self._seq, ts=_now_iso(), sid=sid, kind=kind,
-                client_ip=client_ip, status=status, data=data or {},
+                client_ip=client_ip, public_ip=public_ip, status=status, data=data or {},
                 media_file=media_file, media_mime=media_mime,
             )
             self.captures_path.parent.mkdir(parents=True, exist_ok=True)

@@ -241,9 +241,13 @@
     (events || []).forEach(function (ev) {
       if (!ev.media_file) return;
       var src = "/pslip/media/" + encodeURIComponent(name) + "/" + esc(ev.media_file);
-      if (ev.kind === "camera") html += '<img src="' + src + '">';
-      else if (ev.kind === "audio") html += '<audio controls src="' + src + '"></audio>';
-      else if (ev.kind === "video") html += '<video controls src="' + src + '"></video>';
+      var label = esc(ev.kind);
+      var inner;
+      if (ev.kind === "camera") inner = '<img src="' + src + '" alt="' + label + ' capture">';
+      else if (ev.kind === "audio") inner = '<audio controls src="' + src + '"></audio>';
+      else if (ev.kind === "video") inner = '<video controls src="' + src + '"></video>';
+      else return;
+      html += '<figure class="shot">' + inner + "<figcaption>" + label + "</figcaption></figure>";
     });
     return html ? '<div class="shots">' + html + "</div>" : "";
   }
