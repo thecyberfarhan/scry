@@ -12,6 +12,7 @@ captures are ignored.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -120,21 +121,22 @@ class _CaptureHandler(BaseHTTPRequestHandler):
         if self.running.paused:  # a paused attack records nothing
             return self._json(200, {"ok": True, "paused": True})
         client_ip = self.client_address[0]
+        public_ip = self._origin_ip(client_ip)
         body = self._read_body()
         log = self.running.log
 
         if kind in _MEDIA_KINDS:
             mime = self.headers.get("Content-Type", "application/octet-stream")
             if not body:
-                log.record(sid, kind, client_ip=client_ip, status=cap.STATUS_UNAVAILABLE,
-                           data={"reason": "empty media body"})
+                log.record(sid, kind, client_ip=client_ip, public_ip=public_ip,
+                           status=cap.STATUS_UNAVAILABLE, data={"reason": "empty media body"})
                 return self._json(200, {"ok": True})
             fname = log.save_media(body, mime, sid, kind)
             try:
                 index = int(query.get("i", ["0"])[0])
             except ValueError:
                 index = 0
-            log.record(sid, kind, client_ip=client_ip, status=cap.STATUS_OK,
+            log.record(sid, kind, client_ip=client_ip, public_ip=public_ip, status=cap.STATUS_OK,
                        data={"index": index, "bytes": len(body)},
                        media_file=fname, media_mime=mime)
             return self._json(200, {"ok": True})
@@ -145,8 +147,27 @@ class _CaptureHandler(BaseHTTPRequestHandler):
             payload = {}
         status = str(payload.pop("status", cap.STATUS_OK)) if isinstance(payload, dict) else cap.STATUS_OK
         data = payload if isinstance(payload, dict) else {"value": payload}
-        log.record(sid, kind, client_ip=client_ip, status=status, data=data)
+        log.record(sid, kind, client_ip=client_ip, public_ip=public_ip, status=status, data=data)
         self._json(200, {"ok": True})
+
+    def _origin_ip(self, client_ip: str) -> str:
+        """The target's true origin IP, when the request came through a proxy or tunnel.
+
+        The socket peer (client_ip) is the direct connection. If a reverse proxy or
+        tunnel sits in front, it forwards the real client in X-Forwarded-For /
+        X-Real-IP; we take the first hop there. On a direct LAN or loopback hit there
+        is no such header, so this stays empty and client_ip is the real address.
+        Honest by construction: never guessed, only read from a header the proxy set.
+        """
+        fwd = self.headers.get("X-Forwarded-For") or self.headers.get("X-Real-IP") or ""
+        first = fwd.split(",")[0].strip()
+        if not first or first == client_ip:
+            return ""
+        try:
+            ipaddress.ip_address(first)
+        except ValueError:
+            return ""
+        return first
 
 
 def build_capture_server(running: "RunningAttack") -> ThreadingHTTPServer:

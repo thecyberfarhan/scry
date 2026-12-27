@@ -32,4 +32,4 @@ kiddekit = "kiddekit.cli:main"
 packages = ["kiddekit"]
 
 [tool.setuptools.package-data]
-kiddekit = ["web/*", "builtin_templates/**/*"]
+kiddekit = ["web/*", "builtin_templates/**/*", "data/*.tsv"]

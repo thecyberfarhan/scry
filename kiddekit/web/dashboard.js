@@ -184,7 +184,7 @@
       case "connect": return "connected " + esc(d.href || "");
       case "device": return "device " + esc(d.platform || "?") + " | tz=" + esc(d.timezone || "?");
       case "geo": return ev.status === "ok"
-        ? "geo " + esc(d.latitude) + ", " + esc(d.longitude) + " (±" + esc(d.accuracy_m) + "m)"
+        ? "geo captured" + (d.accuracy_m != null ? " (\u00b1" + esc(d.accuracy_m) + "m)" : "")
         : "geo " + esc(ev.status) + " " + esc(d.reason || "");
       case "permission": return "prompt " + esc(d.feature) + " -> " + esc(d.status);
       case "camera": case "audio": case "video":
@@ -222,12 +222,18 @@
   }
 
   function nv(name, ver) { return name ? esc(name) + (ver ? " " + esc(ver) : "") : ""; }
+  function ipScope(o) {
+    return o && o.scope && o.scope !== "unknown" ? ' <span class="muted">(' + esc(o.scope) + ")</span>" : "";
+  }
   function geoText(g) {
     if (!g) return "";
     if (g.status !== "ok")
       return '<span class="muted">' + esc(g.status) + (g.reason ? " (" + esc(g.reason) + ")" : "") + "</span>";
-    var t = esc(g.latitude) + ", " + esc(g.longitude) + (g.accuracy_m != null ? " (\u00b1" + esc(g.accuracy_m) + "m)" : "");
-    if (g.map_url) t += ' <a href="' + esc(g.map_url) + '" target="_blank" rel="noopener">map</a>';
+    var label = g.place_label ? esc(g.place_label) : "view location";
+    var t = g.map_url
+      ? '<a href="' + esc(g.map_url) + '" target="_blank" rel="noopener">' + label + "</a>"
+      : label;
+    if (g.accuracy_m != null) t += ' <span class="muted">(\u00b1' + esc(g.accuracy_m) + "m fix)</span>";
     return t;
   }
   function credsText(list) {
@@ -255,9 +261,12 @@
     var e = p.enriched || {};
     var cpuram = (e.cpu_cores != null ? e.cpu_cores + " cores" : "") +
       (e.memory_gb != null ? (e.cpu_cores != null ? " / " : "") + e.memory_gb + " GB" : "");
+    var publicVal = p.origin_ip
+      ? esc(p.origin_ip) + ipScope(e.origin_ip) + ' <span class="muted">(via proxy)</span>'
+      : (e.ip_note ? '<span class="muted">' + esc(e.ip_note) + "</span>" : "");
     var rows = [
-      ["IP", esc(p.ip || "unavailable") + (e.ip && e.ip.scope && e.ip.scope !== "unknown"
-        ? ' <span class="muted">(' + esc(e.ip.scope) + ")</span>" : "")],
+      ["Connection IP", esc(p.ip || "unavailable") + ipScope(e.ip)],
+      ["Public IP", publicVal],
       ["Browser", nv(e.browser, e.browser_version)],
       ["OS", nv(e.os, e.os_version)],
       ["Device", esc(e.device_type || "")],

@@ -184,14 +184,19 @@ bound 127.0.0.1:8080 - no tunnel - Ctrl-C to stop
 
 | Module | What it captures | How |
 |---|---|---|
-| Recon / device | IP (server-side), user agent, platform, screen, timezone, languages, battery, connection | No prompt |
-| Geolocation | Precise latitude/longitude and accuracy | Browser geolocation prompt |
+| Recon / device | Connection IP and (behind a proxy) origin IP, user agent, platform, screen, timezone, languages, battery, connection | No prompt |
+| Geolocation | Precise latitude/longitude, accuracy, and the nearest place name | Browser geolocation prompt |
 | Camera | One or more still frames | `getUserMedia` prompt |
 | Microphone | One or more audio clips | `getUserMedia` prompt |
 | Video | Short audio+video bursts | `getUserMedia` prompt |
 | Credentials | Submitted login-form fields | Login template or clone |
 
 Every value is either captured or marked `denied` / `unavailable`. Nothing is inferred.
+
+The control panel reads the raw captures into a short dossier per target. Two touches worth calling out:
+
+- **Location.** The polished view shows the nearest place name (for example "Lahore, Punjab, Pakistan"), computed fully offline from a bundled GeoNames extract, as a link that opens the exact pin on a map. It never calls a geocoding service, so the target's position is not leaked to a third party, and it always reports how far the pin is from that place so you know how approximate it is. The raw latitude/longitude stays in the raw-JSON view.
+- **Connection IP vs public IP.** The connection IP is the socket peer the capture server actually saw. If the request arrived through a reverse proxy or tunnel, the real origin IP is read from the `X-Forwarded-For` / `X-Real-IP` header and shown as the public IP; on a direct LAN hit there is no such header, so the dossier says plainly that the public IP is not observable without a tunnel. Nothing is guessed.
 
 ## How it works
 
@@ -215,7 +220,7 @@ Use GoPhish instead when you are running a real, authorized external phishing ca
 python -m pytest
 ```
 
-26 tests cover the capture honesty rule (denied stays denied), the cloner's URL rewriting and form detection, template injection, the capture server, pause gating (a paused attack serves nothing and records nothing), the control API (create / start / pause / resume / reset / stop / events / report), report generation in all three formats, and the version-compare logic. CI runs them on GitHub Actions across Python 3.10 to 3.13.
+40 tests cover the capture honesty rule (denied stays denied), the cloner's URL rewriting and form detection, template injection, the capture server, pause gating (a paused attack serves nothing and records nothing), the control API (create / start / pause / resume / reset / stop / events / report), report generation in all three formats, and the version-compare logic. CI runs them on GitHub Actions across Python 3.10 to 3.13.
 
 ## Limitations
 
@@ -228,6 +233,10 @@ python -m pytest
 ## Responsible use
 
 kiddekit is for authorized training and testing only, on your own machine or LAN, against systems and people who have consented or that you have written permission to test. A one-time terms notice is shown on first run, and the authorizing party and scope can be recorded into the report. Do not deploy it against anyone who has not agreed to be tested.
+
+## Credits
+
+Offline place names come from a trimmed [GeoNames](https://www.geonames.org/) extract (`cities15000` and `admin1CodesASCII`), licensed CC BY 4.0. See the headers of `kiddekit/data/*.tsv`.
 
 ## License
 

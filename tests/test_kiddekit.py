@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from kiddekit import cloner, enrich, netutil, report as report_mod, templates, update
+from kiddekit import cloner, enrich, geo, netutil, report as report_mod, templates, update
 from kiddekit.attack import (AttackConfig, AttackStore, CaptureConfig, LureConfig,
                           MediaConfig, slugify)
 from kiddekit.capture import CaptureLog, STATUS_DENIED, STATUS_OK
@@ -428,3 +428,79 @@ def test_report_includes_enrichment(tmp_path):
     assert p["enriched"]["ip_scope"] == "public"
     assert "Firefox" in report_mod.to_markdown(rep)
     assert "Firefox" in report_mod.to_html(rep)
+
+
+# --------------------------------------------------------------------------
+# offline reverse geocoding (geo.py)
+# --------------------------------------------------------------------------
+def test_geo_nearest_place_known_city():
+    p = geo.nearest_place(31.5497, 74.3436)  # Lahore
+    assert p is not None
+    assert p["name"] == "Lahore"
+    assert p["country_code"] == "PK" and p["country"] == "Pakistan"
+    assert p["distance_km"] < 5  # the pin is on the city
+
+
+def test_geo_nearest_place_worldwide():
+    # It resolves abroad too, not just one region (no re-populating needed).
+    assert geo.nearest_place(51.5074, -0.1278)["country"] == "United Kingdom"
+    assert geo.nearest_place(35.6762, 139.6503)["country"] == "Japan"
+
+
+def test_geo_nearest_place_bad_input_is_none():
+    assert geo.nearest_place(None, None) is None
+    assert geo.nearest_place(999, 999) is None
+    assert geo.nearest_place("x", "y") is None
+
+
+def test_geo_describe_place_format():
+    label = geo.describe_place(31.5497, 74.3436)
+    assert label.startswith("Lahore") and "Pakistan" in label
+
+
+def test_build_profile_geo_place_and_summary():
+    events = [
+        {"kind": "device", "status": "ok", "sid": "t1", "client_ip": "192.168.0.9",
+         "ts": "2026-01-01T00:00:00", "data": {
+             "user_agent": "Mozilla/5.0 (Linux; Android 14) Chrome/120.0.0.0 Mobile Safari/537.36",
+             "timezone": "Asia/Karachi"}},
+        {"kind": "geo", "status": "ok", "sid": "t1", "client_ip": "192.168.0.9",
+         "ts": "2026-01-01T00:00:01",
+         "data": {"latitude": 31.5497, "longitude": 74.3436, "accuracy_m": 15}},
+    ]
+    prof = enrich.build_profile("t1", events)
+    g = prof["geo"]
+    assert g["place"]["name"] == "Lahore"
+    assert "Lahore" in g["place_label"]
+    # raw coordinates stay in the geo payload (polished view links out instead)
+    assert g["latitude"] == 31.5497 and g["longitude"] == 74.3436
+    assert "near Lahore" in prof["enriched"]["summary"]
+
+
+def test_build_profile_ip_story_lan_vs_proxy():
+    lan = enrich.build_profile("t1", [
+        {"kind": "device", "status": "ok", "sid": "t1", "client_ip": "192.168.1.5",
+         "ts": "2026-01-01T00:00:00", "data": {"platform": "Linux"}}])
+    assert lan["origin_ip"] is None
+    assert "LAN" in lan["enriched"]["ip_note"]
+
+    proxied = enrich.build_profile("t1", [
+        {"kind": "device", "status": "ok", "sid": "t1", "client_ip": "10.0.0.2",
+         "public_ip": "8.8.8.8", "ts": "2026-01-01T00:00:00", "data": {"platform": "Linux"}}])
+    assert proxied["origin_ip"] == "8.8.8.8"
+    assert proxied["enriched"]["origin_ip"]["scope"] == "public"
+    assert "proxy" in proxied["enriched"]["ip_note"] or "tunnel" in proxied["enriched"]["ip_note"]
+
+
+def test_server_origin_ip_from_forwarded_header(running_attack):
+    mgr, r = running_attack
+    base = r.landing_url.rstrip("/")
+    req = urllib.request.Request(
+        base + "/c/p1/device", data=json.dumps({"platform": "Linux"}).encode(),
+        method="POST", headers={"Content-Type": "application/json",
+                                "X-Forwarded-For": "8.8.8.8, 10.0.0.1"})
+    with urllib.request.urlopen(req, timeout=5):
+        pass
+    dev = next(e for e in r.log.all_events() if e.kind == "device")
+    assert dev.client_ip == "127.0.0.1"   # the real socket peer (loopback here)
+    assert dev.public_ip == "8.8.8.8"     # first hop from the proxy header

@@ -44,11 +44,6 @@ def _device_read(en: dict[str, Any]) -> str:
     return " ".join(bits)
 
 
-def _ip_scope_suffix(p: dict[str, Any]) -> str:
-    scope = (p.get("enriched") or {}).get("ip_scope")
-    return f" ({scope})" if scope and scope != "unknown" else ""
-
-
 def _participant_summary(sid: str, events: list[CaptureEvent]) -> dict[str, Any]:
     device = _first_device(events)
     geo = _geo(events)
@@ -65,21 +60,30 @@ def _participant_summary(sid: str, events: list[CaptureEvent]) -> dict[str, Any]
                                 "status": ev.data.get("status"),
                                 "detail": ev.data.get("detail", "")})
     client_ip = next((e.client_ip for e in events if e.client_ip), "")
+    origin_ip = next((e.public_ip for e in events if e.public_ip), "")
     geo_out: dict[str, Any]
     if geo is None:
         geo_out = {"status": "not requested"}
     elif geo.status == cap.STATUS_OK:
-        geo_out = {"status": "ok", "latitude": geo.data.get("latitude"),
-                   "longitude": geo.data.get("longitude"),
-                   "accuracy_m": geo.data.get("accuracy_m")}
+        lat, lon = geo.data.get("latitude"), geo.data.get("longitude")
+        geo_out = {"status": "ok", "latitude": lat, "longitude": lon,
+                   "accuracy_m": geo.data.get("accuracy_m"),
+                   "place": enrich.geo.describe_place(lat, lon),
+                   "map_url": f"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}"
+                              f"#map=16/{lat}/{lon}" if lat is not None and lon is not None else None}
     else:
         geo_out = {"status": geo.status, "reason": geo.data.get("reason", "")}
     ua = enrich.parse_user_agent(device.get("user_agent"))
-    enriched = {**ua, "ip_scope": enrich.classify_ip(client_ip).get("scope")}
+    conn_cls = enrich.classify_ip(client_ip)
+    origin_cls = enrich.classify_ip(origin_ip) if origin_ip else None
+    enriched = {**ua, "ip_scope": conn_cls.get("scope"),
+                "origin_scope": origin_cls.get("scope") if origin_cls else None,
+                "ip_note": enrich._ip_story(conn_cls, origin_cls)}
     return {
         "sid": sid,
         "first_seen": events[0].ts if events else "",
         "client_ip": client_ip,
+        "origin_ip": origin_ip,
         "device": device,
         "enriched": enriched,
         "geo": geo_out,
@@ -128,13 +132,19 @@ def to_markdown(report: dict[str, Any]) -> str:
         L.append(f"## Participant `{p['sid']}`")
         L.append("")
         L.append(f"- First seen: {p['first_seen']}")
-        L.append(f"- Client IP: {p['client_ip'] or 'unavailable'}")
         en = p.get("enriched") or {}
+        conn_scope = en.get("ip_scope")
+        conn_suffix = f" ({conn_scope})" if conn_scope and conn_scope != "unknown" else ""
+        L.append(f"- Connection IP: {p['client_ip'] or 'unavailable'}{conn_suffix}")
+        if p.get("origin_ip"):
+            o_scope = en.get("origin_scope")
+            o_suffix = f" ({o_scope})" if o_scope and o_scope != "unknown" else ""
+            L.append(f"- Public IP: {p['origin_ip']}{o_suffix} (via proxy/tunnel)")
+        if en.get("ip_note"):
+            L.append(f"- IP note: {en['ip_note']}")
         read = _device_read(en)
         if read:
             L.append(f"- Device read: {read}")
-        if en.get("ip_scope") and en["ip_scope"] != "unknown":
-            L.append(f"- IP scope: {en['ip_scope']}")
         dev = p["device"]
         if dev:
             L.append(f"- User agent: {dev.get('user_agent') or 'unavailable'}")
@@ -142,8 +152,11 @@ def to_markdown(report: dict[str, Any]) -> str:
             L.append(f"- Timezone: {dev.get('timezone') or 'unavailable'}")
         g = p["geo"]
         if g["status"] == "ok":
-            L.append(f"- Geolocation: {g['latitude']}, {g['longitude']} "
-                     f"(±{g.get('accuracy_m')} m)")
+            if g.get("place"):
+                L.append(f"- Location: {g['place']}")
+            L.append(f"- Coordinates: {g['latitude']}, {g['longitude']} "
+                     f"(±{g.get('accuracy_m')} m)"
+                     + (f" | {g['map_url']}" if g.get("map_url") else ""))
         else:
             L.append(f"- Geolocation: {g['status']}"
                      + (f" ({g.get('reason')})" if g.get("reason") else ""))
@@ -169,9 +182,26 @@ def to_html(report: dict[str, Any]) -> str:
     for p in report["participants"]:
         dev = p["device"]
         g = p["geo"]
-        geo_txt = (f"{g['latitude']}, {g['longitude']} (±{g.get('accuracy_m')} m)"
-                   if g["status"] == "ok"
-                   else f"{g['status']}" + (f" ({g.get('reason')})" if g.get("reason") else ""))
+        if g["status"] == "ok":
+            coords = f"{g['latitude']}, {g['longitude']} (±{g.get('accuracy_m')} m)"
+            place = esc(g["place"]) if g.get("place") else ""
+            if g.get("map_url"):
+                link = f'<a href="{esc(g["map_url"])}" target="_blank" rel="noopener">{place or coords}</a>'
+                geo_html = link + (f' <span class="dim">{esc(coords)}</span>' if place else "")
+            else:
+                geo_html = esc(place or coords)
+        else:
+            geo_html = esc(f"{g['status']}" + (f" ({g.get('reason')})" if g.get("reason") else ""))
+        conn_scope = (p.get("enriched") or {}).get("ip_scope")
+        conn_suffix = f" ({conn_scope})" if conn_scope and conn_scope != "unknown" else ""
+        ip_html = esc((p["client_ip"] or "unavailable") + conn_suffix)
+        if p.get("origin_ip"):
+            o_scope = (p.get("enriched") or {}).get("origin_scope")
+            o_suffix = f" ({o_scope})" if o_scope and o_scope != "unknown" else ""
+            ip_html += f'<br><span class="dim">public: {esc(p["origin_ip"] + o_suffix)} (via proxy/tunnel)</span>'
+        note = (p.get("enriched") or {}).get("ip_note")
+        if note:
+            ip_html += f'<br><span class="dim">{esc(note)}</span>'
         media_bits = []
         for kind in (cap.KIND_CAMERA, cap.KIND_AUDIO, cap.KIND_VIDEO):
             files = p["media"].get(kind, [])
@@ -188,12 +218,12 @@ def to_html(report: dict[str, Any]) -> str:
           <h2>Participant <code>{esc(p['sid'])}</code></h2>
           <table>
             <tr><th>First seen</th><td>{esc(p['first_seen'])}</td></tr>
-            <tr><th>Client IP</th><td>{esc(p['client_ip'] or 'unavailable')}{esc(_ip_scope_suffix(p))}</td></tr>
+            <tr><th>IP</th><td>{ip_html}</td></tr>
             <tr><th>Device read</th><td>{esc(_device_read(p.get('enriched') or {}) or 'unavailable')}</td></tr>
             <tr><th>User agent</th><td>{esc(dev.get('user_agent') or 'unavailable')}</td></tr>
             <tr><th>Platform</th><td>{esc(dev.get('platform') or 'unavailable')}</td></tr>
             <tr><th>Timezone</th><td>{esc(dev.get('timezone') or 'unavailable')}</td></tr>
-            <tr><th>Geolocation</th><td>{esc(geo_txt)}</td></tr>
+            <tr><th>Location</th><td>{geo_html}</td></tr>
             <tr><th>Media</th><td>{esc(', '.join(media_bits) or 'none')}</td></tr>
             <tr><th>Credentials</th><td>{creds_html or 'none'}</td></tr>
           </table>
@@ -215,6 +245,7 @@ def to_html(report: dict[str, Any]) -> str:
  th{{text-align:left;width:150px;color:#94a3b8;vertical-align:top;padding:4px 8px}}
  td{{padding:4px 8px}} code{{color:#93c5fd}}
  .creds{{margin:0;padding-left:18px}} .creds li{{color:#fca5a5}}
+ .dim{{color:#64748b;font-size:12px}} a{{color:#93c5fd}}
 </style></head><body>
 <h1>kiddekit report</h1>
 <div class="meta">

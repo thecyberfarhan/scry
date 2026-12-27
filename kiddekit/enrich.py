@@ -14,6 +14,8 @@ import ipaddress
 import re
 from typing import Any
 
+from . import geo
+
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")
 
 
@@ -133,6 +135,10 @@ def _geo_profile(ev: dict | None) -> dict[str, Any] | None:
     }
     if lat is not None and lon is not None:
         out["map_url"] = f"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=16/{lat}/{lon}"
+        place = geo.nearest_place(lat, lon)
+        if place:
+            out["place"] = place
+            out["place_label"] = geo.describe_place(lat, lon)
     return out
 
 
@@ -148,9 +154,12 @@ def build_profile(sid: str, events: list[dict]) -> dict[str, Any]:
     dev = (dev_ev or {}).get("data") or {}
     geo = _geo_profile(_latest(events, "geo"))
     ip = ""
+    origin = ""
     for e in events:
         if e.get("client_ip"):
             ip = e["client_ip"]
+        if e.get("public_ip"):
+            origin = e["public_ip"]
     creds = [(e.get("data") or {}).get("fields") or {}
              for e in events if e.get("kind") == "credentials"]
     media = {k: sum(1 for e in events if e.get("kind") == k and e.get("media_file"))
@@ -162,6 +171,8 @@ def build_profile(sid: str, events: list[dict]) -> dict[str, Any]:
         **ua,
         "platform": dev.get("platform"),
         "ip": classify_ip(ip),
+        "origin_ip": classify_ip(origin) if origin else None,
+        "ip_note": _ip_story(classify_ip(ip), classify_ip(origin) if origin else None),
         "timezone": dev.get("timezone"),
         "timezone_offset_min": dev.get("timezone_offset_min"),
         "languages": dev.get("languages"),
@@ -173,10 +184,22 @@ def build_profile(sid: str, events: list[dict]) -> dict[str, Any]:
     }
     enriched["summary"] = _summary(enriched, geo)
     return {
-        "sid": sid, "ip": ip or None, "enriched": enriched,
+        "sid": sid, "ip": ip or None, "origin_ip": origin or None, "enriched": enriched,
         "geo": geo, "credentials": creds, "media": media,
         "events": events,
     }
+
+
+def _ip_story(conn: dict, origin: dict | None) -> str:
+    """One honest line on how the connection IP relates to the real public IP."""
+    conn_scope = conn.get("scope")
+    if origin:
+        return "reached through a proxy or tunnel; origin IP seen via X-Forwarded-For"
+    if conn_scope == "public":
+        return "direct public connection; connection IP is the target's public IP"
+    if conn_scope in ("private", "cgnat", "link-local", "loopback"):
+        return "target is on your LAN; their public IP is not observable without a tunnel"
+    return "connection IP only"
 
 
 def _summary(e: dict, geo: dict | None) -> str:
@@ -194,5 +217,9 @@ def _summary(e: dict, geo: dict | None) -> str:
     if scope and scope != "unknown":
         parts.append(scope + " IP")
     if geo and geo.get("status") == "ok":
-        parts.append("geo pinned")
+        place = geo.get("place") or {}
+        if place.get("name"):
+            parts.append("near " + place["name"])
+        else:
+            parts.append("geo pinned")
     return " \u00b7 ".join(parts) if parts else "no device data yet"
