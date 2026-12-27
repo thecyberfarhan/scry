@@ -58,7 +58,7 @@
     if (selected === "__new__") return renderCreate();
     var a = currentAttack();
     if (!a) {
-      mainEl.innerHTML = '<div class="empty">Select an attack, or hit <b>+ New attack</b> to launch one.</div>';
+      mainEl.innerHTML = '<div class="empty">No attack open. Pick one from the list, or start a new attack.</div>';
       return;
     }
     renderDetail(a);
