@@ -113,6 +113,12 @@ body {
 .new-btn:hover { background: var(--card2); border-color: var(--border2); }
 .sidebar.collapsed .new-btn { border-color: transparent; background: transparent; justify-content: center; }
 
+/* secondary nav button (Clones) */
+.nav-btn { margin: 0 8px 2px; color: var(--muted); }
+.nav-btn:hover { background: var(--card); color: var(--ink); }
+.nav-btn.active { background: var(--card2); color: var(--accent2); }
+.sidebar.collapsed .nav-btn { justify-content: center; }
+
 /* attack list header */
 .list-head {
   color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px;
@@ -367,6 +373,37 @@ section > .panel { border: 0; border-radius: 0; box-shadow: none; background: tr
 .preset .pname { font-size: 14px; font-weight: 700; }
 .preset .pdesc { font-size: 11px; color: var(--muted); line-height: 1.4; }
 .preset[data-preset="custom"] { border-style: dashed; }
+
+/* ================================================================
+   CLONES MANAGER
+   ================================================================ */
+.clone-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px;
+}
+.clone-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--r2);
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;
+}
+.clone-head { display: flex; align-items: center; gap: 8px; }
+.clone-name {
+  font-size: 14px; font-weight: 700; flex: 1;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.clone-src {
+  font: 11px var(--mono); color: var(--accent2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.clone-meta { font-size: 11px; color: var(--dim); }
+.clone-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.clone-actions .btn { padding: 6px 12px; font-size: 12px; }
+.clone-card .hint:empty { display: none; }
+.tag {
+  font-size: 10px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase;
+  padding: 2px 8px; border-radius: 99px; white-space: nowrap;
+}
+.tag.ok { background: rgba(108, 201, 85, .12); color: var(--sage); }
+.tag.warn { background: rgba(224, 190, 76, .12); color: var(--gold); }
+.tag.bad { background: rgba(224, 85, 69, .12); color: var(--red); }
 
 /* ================================================================
    BREADCRUMB

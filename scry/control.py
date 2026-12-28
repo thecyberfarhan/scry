@@ -90,6 +90,8 @@ class _ControlHandler(BaseHTTPRequestHandler):
             })
         if path == "/api/update/check":
             return self._json(200, update_mod.check())
+        if path == "/api/clones":
+            return self._json(200, {"clones": cloner.list_clones_info(self.manager.templates_dir)})
         segs = [s for s in path.split("/") if s]
         if len(segs) == 4 and segs[0] == "api" and segs[1] == "attacks" and segs[3] == "events":
             return self._events(unquote(segs[2]), query)
@@ -99,6 +101,8 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._profiles(unquote(segs[2]))
         if len(segs) == 4 and segs[0] == "api" and segs[1] == "attacks" and segs[3] == "qr":
             return self._qr(unquote(segs[2]))
+        if len(segs) == 4 and segs[0] == "api" and segs[1] == "clones" and segs[3] == "preview":
+            return self._clone_preview(unquote(segs[2]))
         if len(segs) >= 3 and segs[0] == "scry" and segs[1] == "media":
             return self._media(unquote(segs[2]), "/".join(segs[3:]))
         return self._send(404, b"not found")
@@ -112,6 +116,8 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._create()
         if segs == ["api", "clone"]:
             return self._clone()
+        if segs == ["api", "clone", "delete"]:
+            return self._clone_delete()
         if segs == ["api", "update", "apply"]:
             return self._json(200, update_mod.apply())
         if segs == ["api", "update", "run"]:
@@ -220,6 +226,20 @@ class _ControlHandler(BaseHTTPRequestHandler):
             "has_form": res.has_form, "has_password_field": res.has_password_field,
             "warnings": res.warnings,
         })
+
+    def _clone_delete(self) -> None:
+        body = self._body_json()
+        name = (body.get("name") or "").strip()
+        if not name:
+            return self._json(400, {"error": "missing name"})
+        ok = cloner.remove_clone(name, self.manager.templates_dir)
+        return self._json(200 if ok else 404, {"deleted": ok})
+
+    def _clone_preview(self, name: str) -> None:
+        doc = cloner.read_clone(name, self.manager.templates_dir)
+        if doc is None:
+            return self._send(404, b"no such clone")
+        self._send(200, doc.encode("utf-8"), "text/html; charset=utf-8")
 
     def _attack_log(self, name: str) -> CaptureLog | None:
         r = self.manager.get_running(name)

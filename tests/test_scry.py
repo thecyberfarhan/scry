@@ -633,3 +633,48 @@ def test_desktop_default_workspace_is_stable(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "d"))
     ws = _desktop.default_workspace()
     assert ws == tmp_path / "d" / "scry" / "workspace"
+
+
+# ---- cloner metadata + clones API ----------------------------------------
+from scry import cloner as _cloner
+
+
+def _seed_clone(tpl, name, html, source="https://portal.example/login"):
+    d = tpl / name
+    d.mkdir(parents=True)
+    (d / "index.html").write_text(html, encoding="utf-8")
+    (d / "source.txt").write_text(source + "\n" + source + "\n", encoding="utf-8")
+
+
+def test_cloner_info_and_read(tmp_path):
+    tpl = tmp_path / "templates"
+    _seed_clone(tpl, "has-pwd",
+                "<form><input type='password' name='p'></form><script></script>")
+    _seed_clone(tpl, "no-form", "<div>hi</div>")
+    info = _cloner.clone_info("has-pwd", tpl)
+    assert info["has_form"] and info["has_password_field"] and info["scripts"] == 1
+    assert info["source_url"] == "https://portal.example/login"
+    assert _cloner.clone_info("no-form", tpl)["has_form"] is False
+    assert "<form>" in _cloner.read_clone("has-pwd", tpl)
+    assert _cloner.read_clone("missing", tpl) is None
+    names = [c["name"] for c in _cloner.list_clones_info(tpl)]
+    assert names == ["has-pwd", "no-form"]
+    assert _cloner.remove_clone("has-pwd", tpl) is True
+    assert _cloner.clone_info("has-pwd", tpl) is None
+
+
+def test_clones_api_list_delete_preview(control):
+    mgr, base = control
+    _seed_clone(mgr.templates_dir, "acme", "<form><input type='password'></form>")
+    st, out = _get(base + "/api/clones")
+    assert st == 200 and any(c["name"] == "acme" for c in json.loads(out)["clones"])
+    st, prev = _get(base + "/api/clones/acme/preview")
+    assert st == 200 and "<form>" in prev
+    st, res = _post(base + "/api/clone/delete", json.dumps({"name": "acme"}).encode())
+    assert st == 200 and json.loads(res)["deleted"] is True
+    assert _cloner.clone_info("acme", mgr.templates_dir) is None
+    try:
+        _post(base + "/api/clone/delete", json.dumps({"name": "ghost"}).encode())
+        assert False, "deleting a missing clone should 404"
+    except urllib.error.HTTPError as exc:
+        assert exc.code == 404

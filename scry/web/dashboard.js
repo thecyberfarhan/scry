@@ -60,10 +60,16 @@
   function currentAttack() {
     return attacks.filter(function (a) { return a.name === selected; })[0];
   }
+  function isAttackView() {
+    return !!selected && selected !== "__new__" && selected !== "__clones__";
+  }
 
   /* ---- main render ---- */
   function render() {
     renderSidebar();
+    var cb = document.getElementById("clones-btn");
+    if (cb) cb.classList.toggle("active", selected === "__clones__");
+    if (selected === "__clones__") return renderClones();
     if (selected === "__new__") return renderCreate();
     var a = currentAttack();
     if (!a) {
@@ -338,6 +344,111 @@
 
   function has(P, key) { return P.tools.indexOf(key) >= 0; }
 
+  /* ---- clones manager ---- */
+  function renderClones() {
+    mainEl.innerHTML =
+      '<div class="view"><h1>Clones</h1>' +
+      '<p class="muted" style="margin:2px 0 16px">Save a local copy of a login page you are ' +
+      "authorized to test, then preview, re-clone, or remove it.</p>" +
+      '<section class="fset"><h2>Clone a URL</h2>' +
+      '<div class="field"><label>Page to clone</label>' +
+      '<div class="inline"><input type="text" id="clone-url" ' +
+      'placeholder="https://portal.example.com/login">' +
+      '<button class="btn go" id="clone-add">Clone</button></div>' +
+      '<div class="hint" id="clone-add-status">Only clone pages you have permission to test. ' +
+      "A plain HTML login form clones best; pages that log in with JavaScript and tokens " +
+      "(Instagram, Google) cannot be captured faithfully.</div></div></section>" +
+      '<div id="clone-list"><p class="muted" style="padding:8px">Loading\u2026</p></div></div>';
+    var input = document.getElementById("clone-url");
+    document.getElementById("clone-add").onclick = addClone;
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter") addClone(); });
+    input.focus();
+    loadClones();
+  }
+
+  function loadClones() {
+    j("/api/clones").then(function (d) {
+      var list = document.getElementById("clone-list");
+      if (!list) return;
+      var cs = (d && d.clones) || [];
+      if (!cs.length) {
+        list.innerHTML = '<p class="muted" style="padding:8px">No clones yet. Clone a URL above.</p>';
+        return;
+      }
+      list.innerHTML = '<section class="fset"><h2>Saved clones (' + cs.length + ")</h2>" +
+        '<div class="clone-grid">' + cs.map(cloneCard).join("") + "</div></section>";
+      cs.forEach(wireClone);
+    }).catch(function () {});
+  }
+
+  function cloneCard(c) {
+    var tag = c.has_password_field
+      ? '<span class="tag ok">password form</span>'
+      : c.has_form ? '<span class="tag warn">form, no password</span>'
+      : '<span class="tag bad">no form</span>';
+    var kb = Math.max(1, Math.round((c.bytes || 0) / 1024));
+    return '<div class="clone-card" data-name="' + esc(c.name) + '">' +
+      '<div class="clone-head"><span class="clone-name">' + esc(c.name) + "</span>" + tag + "</div>" +
+      '<div class="clone-src" title="' + esc(c.source_url || "") + '">' +
+      esc(c.source_url || c.final_url || "(source url unknown)") + "</div>" +
+      '<div class="clone-meta">' + kb + " KB \u00b7 " + (c.scripts || 0) + " scripts</div>" +
+      '<div class="clone-actions">' +
+      '<button class="btn" data-a="preview">Preview</button>' +
+      '<button class="btn" data-a="update">Re-clone</button>' +
+      '<button class="btn bad" data-a="remove">Remove</button></div>' +
+      '<div class="hint" data-status></div></div>';
+  }
+
+  function wireClone(c) {
+    var card = mainEl.querySelector('.clone-card[data-name="' + cssEsc(c.name) + '"]');
+    if (!card) return;
+    var status = card.querySelector("[data-status]");
+    card.querySelector('[data-a="preview"]').onclick = function () {
+      window.open("/api/clones/" + encodeURIComponent(c.name) + "/preview", "_blank", "noopener");
+    };
+    card.querySelector('[data-a="update"]').onclick = function () {
+      if (!c.source_url) {
+        status.textContent = "Original URL unknown \u2014 clone it again above with the same name.";
+        status.className = "hint warn";
+        return;
+      }
+      status.textContent = "Re-cloning from " + c.source_url + " \u2026";
+      status.className = "hint";
+      post("/api/clone", { url: c.source_url, name: c.name }).then(function (r) {
+        if (r.error) { status.textContent = "Failed: " + r.error; status.className = "hint error"; return; }
+        toast("re-cloned '" + c.name + "'");
+        loadClones();
+      });
+    };
+    card.querySelector('[data-a="remove"]').onclick = function () {
+      if (!confirm("Remove the clone '" + c.name + "'?")) return;
+      post("/api/clone/delete", { name: c.name }).then(function (r) {
+        if (r.deleted) { toast("removed '" + c.name + "'"); loadClones(); }
+        else { status.textContent = "Could not remove."; status.className = "hint error"; }
+      });
+    };
+  }
+
+  function addClone() {
+    var input = document.getElementById("clone-url");
+    var status = document.getElementById("clone-add-status");
+    var url = (input.value || "").trim();
+    if (!url) { status.textContent = "Enter a URL to clone."; status.className = "hint warn"; return; }
+    status.textContent = "Cloning " + url + " \u2026"; status.className = "hint";
+    post("/api/clone", { url: url }).then(function (r) {
+      if (r.error) { status.textContent = "Clone failed: " + r.error; status.className = "hint error"; return; }
+      var bits = [r.has_password_field ? "password field found"
+        : (r.has_form ? "login form found" : "no form detected")];
+      (r.warnings || []).forEach(function (w) { bits.push(w); });
+      status.textContent = "Cloned as '" + r.name + "' \u2014 " + bits.join("; ");
+      status.className = r.has_password_field ? "hint ok" : "hint warn";
+      input.value = "";
+      loadClones();
+    });
+  }
+
+  function cssEsc(s) { return String(s).replace(/["\\]/g, "\\$&"); }
+
   // Step 1: pick a preset.
   function renderCreate() {
     var cards = PRESET_ORDER.map(function (k) {
@@ -560,7 +671,8 @@
   function refresh(reselect) {
     return j("/api/attacks").then(function (data) {
       attacks = data.attacks || [];
-      if (reselect) render(); else { renderSidebar(); if (selected && selected !== "__new__") maybeRefreshHead(); }
+      if (reselect) render();
+      else { renderSidebar(); if (isAttackView()) maybeRefreshHead(); }
     }).catch(function () {});
   }
   function maybeRefreshHead() {
@@ -757,6 +869,7 @@
   }
 
   document.getElementById("new-btn").onclick = function () { selected = "__new__"; render(); };
+  document.getElementById("clones-btn").onclick = function () { selected = "__clones__"; render(); };
 
   var verBtn = document.getElementById("ver-btn");
   if (verBtn) verBtn.onclick = function () {
@@ -805,7 +918,7 @@
     checkUpdate();
     setInterval(function () {
       refresh(false); pollEvents();
-      if (selected && selected !== "__new__") renderProfiles(selected);
+      if (isAttackView()) renderProfiles(selected);
     }, 1500);
   });
 })();

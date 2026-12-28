@@ -187,6 +187,8 @@ scry serve -a portal-drill --landing clone:portal
 ```
 Clones the page into a reusable template, then serves it. Re-run `clone` to refresh it if the original changes.
 
+The dashboard has a dedicated **Clones** page (sidebar) to do the same from the browser: paste a URL to clone it, then preview, re-clone, or remove each saved clone. A plain HTML login form clones best; pages that log in with JavaScript and tokens (Instagram, Google) are flagged as not capturable, since there is no real form to intercept.
+
 ### Serve on the LAN
 
 ```bash

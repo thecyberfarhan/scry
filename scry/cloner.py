@@ -162,6 +162,43 @@ def list_clones(workspace_templates: Path) -> list[str]:
     return sorted(p.name for p in root.iterdir() if (p / "index.html").exists())
 
 
+def clone_info(name: str, workspace_templates: Path) -> dict | None:
+    """Metadata for one saved clone, or None if it does not exist."""
+    d = Path(workspace_templates) / name
+    idx = d / "index.html"
+    if not idx.exists():
+        return None
+    doc = idx.read_text(encoding="utf-8", errors="replace")
+    source_url = final_url = ""
+    sf = d / "source.txt"
+    if sf.exists():
+        lines = sf.read_text(encoding="utf-8", errors="replace").splitlines()
+        source_url = lines[0].strip() if lines else ""
+        final_url = lines[1].strip() if len(lines) > 1 else ""
+    return {
+        "name": name,
+        "source_url": source_url,
+        "final_url": final_url,
+        "has_form": bool(_FORM_RE.search(doc)),
+        "has_password_field": bool(_PWD_RE.search(doc)),
+        "scripts": len(_SCRIPT_RE.findall(doc)),
+        "bytes": len(doc.encode("utf-8")),
+    }
+
+
+def list_clones_info(workspace_templates: Path) -> list[dict]:
+    return [info for n in list_clones(workspace_templates)
+            if (info := clone_info(n, workspace_templates)) is not None]
+
+
+def read_clone(name: str, workspace_templates: Path) -> str | None:
+    """The saved HTML of a clone, for previewing. None if it does not exist."""
+    idx = Path(workspace_templates) / name / "index.html"
+    if not idx.exists():
+        return None
+    return idx.read_text(encoding="utf-8", errors="replace")
+
+
 def remove_clone(name: str, workspace_templates: Path) -> bool:
     """Delete a saved clone so it can be re-cloned cleanly. Returns True if removed."""
     d = Path(workspace_templates) / name
