@@ -36,6 +36,11 @@ _CSSURL_RE = re.compile(r"""url\(\s*(['"]?)([^'")]+)\1\s*\)""", re.IGNORECASE)
 _FORM_RE = re.compile(r"<form\b", re.IGNORECASE)
 _PWD_RE = re.compile(r"""<input\b[^>]*\btype\s*=\s*["']?password""", re.IGNORECASE)
 _SCRIPT_RE = re.compile(r"<script\b", re.IGNORECASE)
+_META_REFRESH_RE = re.compile(
+    r"""<meta[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*content\s*=\s*["'][^"']*url=([^"'>\s]+)""",
+    re.IGNORECASE)
+_SPA_ROOT_RE = re.compile(r"""<(?:div|main)\b[^>]*\bid\s*=\s*["']?(?:root|app|__next|___gatsby)""",
+                          re.IGNORECASE)
 
 
 @dataclass
@@ -104,8 +109,8 @@ def rewrite_urls(doc: str, base_url: str) -> tuple[str, int]:
     return doc, count
 
 
-def fetch(url: str, timeout: float = 20.0) -> tuple[str, str]:
-    """Return (final_url, html). Raises urllib errors on failure."""
+def fetch(url: str, timeout: float = 20.0, _hops: int = 2) -> tuple[str, str]:
+    """Return (final_url, html), following meta-refresh hops. Raises on failure."""
     if not urlsplit(url).scheme:
         url = "https://" + url
     req = urllib.request.Request(url, headers={"User-Agent": _UA, "Accept": "text/html"})
@@ -117,9 +122,20 @@ def fetch(url: str, timeout: float = 20.0) -> tuple[str, str]:
             charset = ctype.split("charset=", 1)[1].split(";")[0].strip() or "utf-8"
         raw = resp.read()
     try:
-        return final_url, raw.decode(charset, errors="replace")
+        doc = raw.decode(charset, errors="replace")
     except (LookupError, UnicodeDecodeError):
-        return final_url, raw.decode("utf-8", errors="replace")
+        doc = raw.decode("utf-8", errors="replace")
+    # follow a single <meta http-equiv="refresh"> hop to the real page
+    if _hops > 0:
+        m = _META_REFRESH_RE.search(doc[:4096])
+        if m:
+            target = _abs(final_url, m.group(1).strip())
+            if target and target != final_url:
+                try:
+                    return fetch(target, timeout=timeout, _hops=_hops - 1)
+                except (OSError, ValueError):
+                    pass
+    return final_url, doc
 
 
 def clone(url: str, name: str, workspace_templates: Path, *,
@@ -134,8 +150,14 @@ def clone(url: str, name: str, workspace_templates: Path, *,
 
     warnings: list[str] = []
     if not has_form:
-        warnings.append("no <form> found: this page may log in via JavaScript/tokens, "
-                        "which cannot be cloned faithfully for capture.")
+        if _SPA_ROOT_RE.search(doc) or script_count >= 5:
+            warnings.append("this looks like a JavaScript app: the login form is built at "
+                            "runtime, so a static clone can't capture it. Use the Template "
+                            "library for a ready-made static replica of this site instead.")
+        else:
+            warnings.append("no <form> found: this page may log in via JavaScript/tokens, "
+                            "which cannot be cloned faithfully for capture. The Template "
+                            "library has static replicas of common sites.")
     elif not has_pwd:
         warnings.append("a form was found but no password field: confirm this is the login page.")
     if has_form and script_count >= 8:

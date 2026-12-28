@@ -7,6 +7,12 @@ this file to show you what changed after an update.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-29
+### Changed
+- The cloner now follows `<meta http-equiv="refresh">` redirects to the real
+  login page, and when a page is a JavaScript app with no real form it says so
+  and points you to the Template library for a static replica.
+
 ## [0.8.0] - 2026-12-29
 ### Added
 - A Template library (sidebar): browse ready-made login pages from open-source
@@ -72,7 +78,8 @@ this file to show you what changed after an update.
   for authorized training; a site cloner; offline reverse geocoding; and
   report export (Markdown / JSON / HTML).
 
-[Unreleased]: https://github.com/thecyberfarhan/scry/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/thecyberfarhan/scry/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/thecyberfarhan/scry/releases/tag/v0.8.1
 [0.8.0]: https://github.com/thecyberfarhan/scry/releases/tag/v0.8.0
 [0.7.0]: https://github.com/thecyberfarhan/scry/releases/tag/v0.7.0
 [0.6.0]: https://github.com/thecyberfarhan/scry/releases/tag/v0.6.0

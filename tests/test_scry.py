@@ -752,3 +752,31 @@ def test_library_api_shape(control):
         assert False, "unknown slug should 404"
     except urllib.error.HTTPError as exc:
         assert exc.code == 404
+
+
+# ---- cloner: meta-refresh + SPA detection ---------------------------------
+def test_cloner_meta_refresh_and_spa(tmp_path):
+    site = tmp_path / "s2"
+    site.mkdir()
+    (site / "login.html").write_text(
+        "<form><input type='password' name='p'></form>", encoding="utf-8")
+    (site / "redir.html").write_text(
+        '<meta http-equiv="refresh" content="0; url=login.html">', encoding="utf-8")
+    (site / "spa.html").write_text(
+        "<html><body><div id='root'></div>" + ("<script src='a.js'></script>" * 6) +
+        "</body></html>", encoding="utf-8")
+    handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=str(site), **k)
+    srv = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        # meta-refresh is followed to the real login page
+        final, doc = cloner.fetch(base + "/redir.html")
+        assert final.endswith("/login.html") and "password" in doc
+        # SPA shell: no form -> warning points at the Template library
+        res = cloner.clone(base + "/spa.html", "spatest", tmp_path / "t")
+        assert res.has_form is False
+        assert any("Template library" in w for w in res.warnings)
+    finally:
+        srv.shutdown()
