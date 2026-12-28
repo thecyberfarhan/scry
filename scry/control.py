@@ -112,10 +112,28 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._clone()
         if segs == ["api", "update", "apply"]:
             return self._json(200, update_mod.apply())
+        if segs == ["api", "update", "run"]:
+            return self._update_stream()
         if len(segs) == 4 and segs[0] == "api" and segs[1] == "attacks":
             name, action = unquote(segs[2]), segs[3]
             return self._action(name, action)
         return self._send(404, b"not found")
+
+    def _update_stream(self) -> None:
+        """Run the self-update and stream its log, newline-delimited, until EOF."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        try:
+            for line in update_mod.apply_stream():
+                self.wfile.write((line + "\n").encode("utf-8"))
+                self.wfile.flush()
+        except OSError:
+            pass
 
     # -- helpers ---------------------------------------------------------
     def _serve_web(self, name: str, content_type: str) -> None:

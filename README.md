@@ -142,9 +142,14 @@ pip install .
 
 ### From the dashboard
 
-The dashboard checks for updates on startup. If a new version is available, a
-banner appears at the top. Click **Update** to pull the latest version and
-restart.
+The dashboard checks for updates on startup and shows the running version in the
+sidebar footer (click it to re-check any time). When a newer version is on
+`main`, an **Update** banner appears above the footer. Click it and scry runs the
+right upgrade for how you installed it (`git pull`, `pipx upgrade`, or
+`pip install --upgrade`) in a popup that streams the live log. When it finishes,
+restart scry (Ctrl+C in its terminal, then run it again) to load the new version.
+scry only ever pulls from its own GitHub repo; there is no telemetry and nothing
+is auto-installed without you pressing the button.
 
 ## Usage
 

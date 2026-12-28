@@ -556,26 +556,122 @@
     if (pill && pill.textContent !== a.state) render();
   }
 
-  function checkUpdate() {
+  var lastUpdate = null;
+
+  function checkUpdate(manual) {
     var slot = document.getElementById("update-slot");
-    if (!slot) return;
-    j("/api/update/check").then(function (u) {
-      if (!u || !u.update_available) { slot.innerHTML = ""; return; }
+    var verBtn = document.getElementById("ver-btn");
+    if (verBtn && manual) { verBtn.textContent = "\u00b7 checking\u2026"; }
+    return j("/api/update/check").then(function (u) {
+      lastUpdate = u || null;
+      if (verBtn && u && u.current) {
+        verBtn.textContent = "\u00b7 v" + u.current;
+        verBtn.title = u.update_available
+          ? "v" + u.latest + " available \u2014 click to update"
+          : (u.checked ? "Up to date \u2014 click to re-check" : "Check for updates");
+        verBtn.classList.toggle("has-update", !!u.update_available);
+      }
+      if (!slot) return u;
+      if (!u || !u.update_available) {
+        slot.innerHTML = "";
+        if (manual && u && u.checked) toast("You're on the latest version (v" + esc(u.current) + ").");
+        return u;
+      }
       slot.innerHTML = '<div class="update-banner">' +
         '<span class="update-dot"></span>' +
         '<span>Update: <b>v' + esc(u.latest) + '</b></span>' +
         '<button class="btn go" id="do-update">Update</button></div>';
       var btn = document.getElementById("do-update");
-      if (btn) btn.onclick = function () {
-        post("/api/update/apply", {}).then(function (r) {
-          toast(r.message || (r.ok ? "updated" : "update failed"), !r.ok);
-          if (r.ok) { slot.innerHTML = ""; if (r.restart_needed) toast("restart scry to load the update"); }
+      if (btn) btn.onclick = function () { runUpdate(u); };
+      return u;
+    }).catch(function () {
+      if (verBtn) verBtn.textContent = "\u00b7 offline";
+    });
+  }
+
+  function runUpdate(u) {
+    var ov = document.createElement("div");
+    ov.className = "modal-overlay";
+    ov.innerHTML =
+      '<div class="modal" role="dialog" aria-label="Update scry">' +
+      '<div class="modal-head"><h3>Updating scry' +
+      (u && u.latest ? " to v" + esc(u.latest) : "") + "</h3>" +
+      '<span class="modal-stat" id="up-stat"><span class="spinner"></span>running\u2026</span></div>' +
+      '<pre class="modal-log" id="up-log"></pre>' +
+      '<div class="modal-foot">' +
+      '<span class="muted" id="up-note">Fetching from GitHub. This can take a moment.</span>' +
+      '<button class="btn" id="up-close" disabled>Close</button></div></div>';
+    document.body.appendChild(ov);
+
+    var logEl = ov.querySelector("#up-log");
+    var statEl = ov.querySelector("#up-stat");
+    var noteEl = ov.querySelector("#up-note");
+    var closeBtn = ov.querySelector("#up-close");
+    var done = false;
+
+    function closeModal() { if (ov.parentNode) ov.parentNode.removeChild(ov); }
+    function finish(ok) {
+      done = true;
+      closeBtn.disabled = false;
+      statEl.innerHTML = ok
+        ? '<span class="ok">\u2713 done</span>'
+        : '<span class="error">\u2717 failed</span>';
+      noteEl.innerHTML = ok
+        ? "Update installed. <b>Restart scry</b> (Ctrl+C in its terminal, then run it again) to load the new version."
+        : "Update did not complete. Read the log above, or run the command yourself.";
+      if (ok) { var s = document.getElementById("update-slot"); if (s) s.innerHTML = ""; }
+    }
+    function append(text) {
+      logEl.textContent += text;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    closeBtn.onclick = closeModal;
+    ov.onclick = function (e) { if (e.target === ov && done) closeModal(); };
+    document.addEventListener("keydown", function onKey(e) {
+      if (e.key === "Escape" && done) { closeModal(); document.removeEventListener("keydown", onKey); }
+    });
+
+    fetch("/api/update/run", { method: "POST" }).then(function (resp) {
+      if (!resp.ok || !resp.body) { append("could not reach the updater.\n"); finish(false); return; }
+      var reader = resp.body.getReader();
+      var dec = new TextDecoder();
+      var buf = "";
+      function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) { if (!done) finish(buf.indexOf("__SCRY_DONE__ ok") >= 0); return; }
+          buf += dec.decode(r.value, { stream: true });
+          // pull completion sentinels out of the visible log
+          var okAt = buf.indexOf("__SCRY_DONE__ ok");
+          var failAt = buf.indexOf("__SCRY_DONE__ fail");
+          var cut = -1, ok = false;
+          if (okAt >= 0) { cut = okAt; ok = true; }
+          if (failAt >= 0 && (cut < 0 || failAt < cut)) { cut = failAt; ok = false; }
+          if (cut >= 0) {
+            append(buf.slice(0, cut).replace(/\n+$/, "\n"));
+            buf = "";
+            finish(ok);
+            return;
+          }
+          var nl = buf.lastIndexOf("\n");
+          if (nl >= 0) { append(buf.slice(0, nl + 1)); buf = buf.slice(nl + 1); }
+          return pump();
         });
-      };
-    }).catch(function () {});
+      }
+      return pump();
+    }).catch(function (e) {
+      append("\nupdate error: " + (e && e.message ? e.message : e) + "\n");
+      finish(false);
+    });
   }
 
   document.getElementById("new-btn").onclick = function () { selected = "__new__"; render(); };
+
+  var verBtn = document.getElementById("ver-btn");
+  if (verBtn) verBtn.onclick = function () {
+    if (lastUpdate && lastUpdate.update_available) { runUpdate(lastUpdate); return; }
+    checkUpdate(true);
+  };
 
   var sidebar = document.getElementById("sidebar");
   var togBtn = document.getElementById("sidebar-toggle");
