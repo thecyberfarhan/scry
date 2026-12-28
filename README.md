@@ -160,6 +160,18 @@ scry dashboard
 ```
 Opens the operator dashboard on `http://127.0.0.1:8787` (loopback only). Create an attack, pick the tools and a port, and start it from the browser.
 
+### Start it from your application menu (Linux)
+
+```bash
+scry desktop install
+```
+Adds **scry** and **Stop scry** to your application menu. **scry** launches the
+dashboard in the background, opens it in your browser, and copies the link to
+your clipboard; **Stop scry** shuts it down. `scry desktop remove` takes the
+entries away. You can also use `scry start` / `scry stop` from a terminal.
+Self-updates refresh the entries automatically; run `scry desktop install` once
+after upgrading from an older version that predates this.
+
 ### Run one attack from the CLI
 
 ```bash

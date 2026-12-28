@@ -8,6 +8,9 @@
   templates    list built-in templates and saved clones
   attacks      list attacks in the workspace
   report       (re)build report.{md,json,html} for an attack
+  start        start the dashboard in the background, open it, copy the link
+  stop         stop the background dashboard
+  desktop      add or remove the Start/Stop application-menu entries (Linux)
 """
 
 from __future__ import annotations
@@ -223,6 +226,32 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_start(args: argparse.Namespace) -> int:
+    from . import desktop
+    return desktop.start()
+
+
+def cmd_stop(args: argparse.Namespace) -> int:
+    from . import desktop
+    return desktop.stop()
+
+
+def cmd_desktop(args: argparse.Namespace) -> int:
+    from . import desktop
+    if args.action == "remove":
+        removed = desktop.remove()
+        print("removed:" if removed else "nothing to remove.")
+        for p in removed:
+            print(f"  {p}")
+        return 0
+    written = desktop.install()
+    print("added application-menu entries (look for 'scry' and 'Stop scry'):")
+    for p in written:
+        print(f"  {p}")
+    print(f"\nStart opens {desktop.URL} and copies the link; Stop shuts it down.")
+    return 0
+
+
 def _add_attack_flags(s: argparse.ArgumentParser) -> None:
     s.add_argument("--host", default="127.0.0.1",
                    help="bind host: 127.0.0.1 (default), 'lan', or a private address")
@@ -282,6 +311,13 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("report", help="rebuild reports for an attack")
     r.add_argument("-a", "--attack", required=True)
     r.set_defaults(func=cmd_report)
+
+    sub.add_parser("start", help="start the dashboard in the background and open it"
+                   ).set_defaults(func=cmd_start)
+    sub.add_parser("stop", help="stop the background dashboard").set_defaults(func=cmd_stop)
+    dk = sub.add_parser("desktop", help="add/remove application-menu entries")
+    dk.add_argument("action", nargs="?", choices=["install", "remove"], default="install")
+    dk.set_defaults(func=cmd_desktop)
     return p
 
 

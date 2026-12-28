@@ -133,6 +133,11 @@ def apply_stream() -> Iterator[str]:
 
     yield ""
     if code == 0:
+        try:                                 # keep menu launchers fresh, if present
+            from . import desktop
+            desktop.refresh_if_installed()
+        except Exception:
+            pass
         yield "Update complete. Restart scry to load the new version."
         yield DONE_OK
     else:

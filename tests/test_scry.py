@@ -604,3 +604,32 @@ def _decode_qr(mat):
     out = bytes(int("".join(map(str, stream[start + 8 * i:start + 8 * i + 8])), 2)
                 for i in range(count))
     return out.decode("utf-8")
+
+
+# ---- desktop integration --------------------------------------------------
+import os as _os
+from scry import desktop as _desktop
+
+
+def test_desktop_install_and_remove(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    assert not _desktop.is_installed()
+    written = _desktop.install()
+    assert _desktop.is_installed()
+    apps = tmp_path / "data" / "applications"
+    start = (apps / "scry.desktop").read_text()
+    assert "Exec=" in start and "-m scry start" in start
+    assert "Type=Application" in start
+    assert (apps / "scry-stop.desktop").read_text().count("-m scry stop") == 1
+    assert (tmp_path / "data" / "icons" / "hicolor" / "scalable" / "apps" / "scry.svg") in written
+    removed = _desktop.remove()
+    assert not _desktop.is_installed()
+    assert not (apps / "scry.desktop").exists()
+    assert len(removed) == 3
+
+
+def test_desktop_default_workspace_is_stable(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "d"))
+    ws = _desktop.default_workspace()
+    assert ws == tmp_path / "d" / "scry" / "workspace"
