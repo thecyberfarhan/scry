@@ -18,10 +18,14 @@
         </svg>
         <span class="logo-text">scry</span>
       </div>
+      <button id="sidebar-toggle" class="icon-btn toggle-btn" title="Collapse sidebar  [" aria-label="Collapse sidebar">
+        <svg class="toggle-chevron" viewBox="0 0 20 20" fill="none"><path d="M12 4L6 10l6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
     </div>
-    <button id="new-btn" class="side-btn new-btn">
+    <button id="new-btn" class="side-btn new-btn" title="New attack  (N)">
       <svg class="side-icon" viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <span class="side-text">New attack</span>
+      <kbd class="side-kbd">N</kbd>
     </button>
     <button id="clones-btn" class="side-btn nav-btn" title="Clones">
       <svg class="side-icon" viewBox="0 0 20 20" fill="none"><rect x="3" y="3" width="10" height="10" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M7 16h8a2 2 0 0 0 2-2V7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -30,16 +34,10 @@
     <div class="list-head"><span class="side-text">Attacks</span></div>
     <nav id="attack-list" class="attack-list"></nav>
     <div id="update-slot" class="update-slot"></div>
-    <div class="side-status">
-      <span id="ctl-dot" class="dot ok"></span>
-      <span class="side-text">loopback</span>
-      <button id="ver-btn" class="ver side-text" title="Check for updates">&middot; v?</button>
-      <button id="help-btn" class="help-btn side-text" title="Keyboard shortcuts & about (?)" aria-label="Help">?</button>
+    <div class="side-foot">
+      <span class="foot-left"><span id="ctl-dot" class="dot ok"></span><span class="side-text">loopback</span></span>
+      <button id="ver-btn" class="ver side-text" title="What's new / check for updates">v?</button>
     </div>
-    <button id="sidebar-toggle" class="side-btn toggle-btn" title="Collapse sidebar">
-      <svg class="side-icon toggle-chevron" viewBox="0 0 20 20" fill="none"><path d="M12 4L6 10l6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span class="side-text">Collapse</span>
-    </button>
   </aside>
   <main id="main" class="main"><!-- view rendered by dashboard.js --></main>
   <script src="/scry/dashboard.js"></script>
