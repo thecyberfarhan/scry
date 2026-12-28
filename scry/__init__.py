@@ -7,5 +7,5 @@ and credentials. Everything is served from your own machine or LAN. There is
 no tunnelling, no detection evasion, and nothing captured is ever fabricated.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = ["__version__"]

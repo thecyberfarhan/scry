@@ -40,11 +40,45 @@ Written for someone deciding whether to interview me. Each point is backed by so
 
 ## Install
 
-### Arch Linux, Kali Linux, Parrot OS, macOS
+scry has zero dependencies outside the Python standard library.
+
+### Arch Linux / EndeavourOS / CachyOS
+
+All three share the Arch repos. `pipx` keeps scry in its own virtualenv:
+
+```bash
+sudo pacman -S python python-pipx
+pipx install git+https://github.com/thecyberfarhan/scry
+scry --version
+```
+
+**EndeavourOS / CachyOS note:** both ship `python` and `pipx` by default, so you
+can skip the `pacman` line if they are already there. Everything else is
+identical to plain Arch.
+
+Or install from a clone:
+
+```bash
+git clone https://github.com/thecyberfarhan/scry
+cd scry
+pip install --user .
+scry --version
+```
+
+### Kali Linux / Parrot OS
+
+Kali and Parrot ship Python 3 and `pipx` out of the box:
 
 ```bash
 pipx install git+https://github.com/thecyberfarhan/scry
 scry --version
+```
+
+If `pipx` is missing (older Kali/Parrot installs):
+
+```bash
+sudo apt install pipx
+pipx install git+https://github.com/thecyberfarhan/scry
 ```
 
 Or from a clone:
@@ -52,15 +86,24 @@ Or from a clone:
 ```bash
 git clone https://github.com/thecyberfarhan/scry
 cd scry
-pip install .
+pip install --break-system-packages .
 scry --version
 ```
 
-No third-party dependencies; the Python standard library is all it needs.
+The `--break-system-packages` flag is needed on Kali/Parrot because they enforce
+PEP 668. scry has no dependencies, so it will not break anything.
+
+### macOS
+
+```bash
+brew install pipx   # or: python3 -m pip install --user pipx
+pipx install git+https://github.com/thecyberfarhan/scry
+scry --version
+```
 
 ### Run it from your phone (Termux, no computer)
 
-Because the toolkit is pure standard-library Python, it runs straight from the
+Because scry is pure standard-library Python, it runs straight from the
 clone with nothing to compile or pip-install. On Android you only need
 [Termux](https://termux.dev):
 
@@ -80,6 +123,28 @@ the lure. Re-attach to the logs with `tmux attach -t scry` (detach with
 `Ctrl-b` then `d`); stop it with `tmux kill-session -t scry`.
 
 The same two scripts work on any Linux or macOS box, handy for a throwaway VM.
+
+## Upgrade
+
+### pipx install (recommended)
+
+```bash
+pipx upgrade scry
+```
+
+### git clone
+
+```bash
+cd scry
+git pull --ff-only
+pip install .
+```
+
+### From the dashboard
+
+The dashboard checks for updates on startup. If a new version is available, a
+banner appears at the top. Click **Update** to pull the latest version and
+restart.
 
 ## Usage
 

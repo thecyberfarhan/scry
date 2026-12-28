@@ -58,7 +58,7 @@
     if (selected === "__new__") return renderCreate();
     var a = currentAttack();
     if (!a) {
-      mainEl.innerHTML = '<div class="empty">No attack open. Pick one from the list, or start a new attack.</div>';
+      mainEl.innerHTML = '<div class="empty">Nothing running.<br>Hit <b>+ New attack</b> to get started.</div>';
       return;
     }
     renderDetail(a);
@@ -304,19 +304,19 @@
   // Quick-start presets. `landing`: media | login | none | full (full = chooser).
   var PRESETS = {
     camera:   { label: "Camera",      tools: ["camera"],      landing: "media",
-                desc: "Snap photos from the camera." },
+                desc: "Front or back camera stills." },
     audio:    { label: "Microphone",  tools: ["audio"],       landing: "media",
-                desc: "Record short audio clips." },
+                desc: "Short audio recordings via mic." },
     video:    { label: "Video",       tools: ["video"],       landing: "media",
-                desc: "Capture short audio and video." },
+                desc: "Camera + mic clips, 5s bursts." },
     location: { label: "Location",    tools: ["geo"],         landing: "none",
-                desc: "Pinpoint location via the browser." },
+                desc: "GPS coordinates from browser prompt." },
     creds:    { label: "Credentials", tools: ["credentials"], landing: "login",
-                desc: "Fake login that captures a password." },
+                desc: "Login page that captures passwords." },
     all:      { label: "Everything",  tools: ["geo", "camera", "audio", "video", "credentials"],
-                landing: "full", desc: "Every capture at once." },
+                landing: "full", desc: "All tools, full landing control." },
     custom:   { label: "Custom",      tools: [],              landing: "full",
-                desc: "Pick the landing and tools yourself." }
+                desc: "Pick the landing page and tools." }
   };
   var PRESET_ORDER = ["camera", "audio", "video", "location", "creds", "all", "custom"];
 
@@ -330,7 +330,7 @@
         '<span class="pdesc">' + esc(PRESETS[k].desc) + "</span></button>";
     }).join("");
     mainEl.innerHTML = "<h1>New attack</h1>" +
-      '<p class="hint" style="margin:-6px 0 18px">What do you want to capture? Pick a quick start, or Custom for full control.</p>' +
+      '<p class="muted" style="margin:2px 0 16px">Pick a quick start or build your own.</p>' +
       '<div class="presets">' + cards + "</div>";
     mainEl.querySelectorAll(".preset").forEach(function (b) {
       b.onclick = function () { renderBuild(b.getAttribute("data-preset")); };
@@ -339,19 +339,19 @@
 
   function landingChooserHtml() {
     return '<section class="fset"><h2>Landing page</h2>' +
-      '<p class="hint">What the target sees when they open the link.</p>' +
+      '<p class="hint">What the target sees when they click the link.</p>' +
       '<div class="seg" id="landing-seg">' +
       '<button type="button" class="seg-btn on" data-mode="login">Fake login</button>' +
       '<button type="button" class="seg-btn" data-mode="clone">Clone a site</button>' +
       '<button type="button" class="seg-btn" data-mode="media">Media / recon</button></div>' +
       '<div class="mode" data-mode="login">' +
       '<div class="field"><label>Fictional template</label><select name="login_template">' +
-      templateOptions() + '</select><div class="hint">Impersonates no real brand. Pair with Credentials.</div></div></div>' +
+      templateOptions() + '</select><div class="hint">Fictional brand only. Pair with Credentials.</div></div></div>' +
       '<div class="mode" data-mode="clone" hidden>' +
       '<div class="field"><label>Clone a URL you are authorized to test</label>' +
       '<div class="inline"><input type="text" name="clone_url" placeholder="https://portal.example.com">' +
       '<button type="button" class="btn" id="clone-btn">Clone</button></div>' +
-      '<div class="hint" id="clone-status">Fetched once and rewritten to serve locally. Clone only what you have permission to test.</div></div>' +
+      '<div class="hint" id="clone-status">Clone only pages you have permission to test.</div></div>' +
       '<div class="field"><label>Use a clone</label><select name="clone_name">' + cloneOptions() + '</select></div></div>' +
       '<div class="mode" data-mode="media" hidden>' + mediaFieldHtml() + "</div></section>";
   }
@@ -362,13 +362,13 @@
       '<option value="local_image">local image file</option>' +
       '<option value="none">plain "please wait" page</option></select>' +
       '<input type="text" name="media_value" placeholder="https://youtube.com/embed/..., or a file path" style="margin-top:8px">' +
-      '<div class="hint">A content page that holds attention while capture runs.</div></div>';
+      '<div class="hint">Holds attention while capture runs.</div></div>';
   }
   function promptModeHtml() {
     return '<div class="field"><label>Prompt mode</label><select name="request_mode">' +
       '<option value="combined">combined (one prompt for all media)</option>' +
       '<option value="individual">individual (one prompt per tool)</option></select>' +
-      '<div class="hint">Geolocation is always its own prompt; it cannot be merged with camera/mic.</div></div>';
+      '<div class="hint">Geolocation always gets its own prompt.</div></div>';
   }
 
   // Step 2: the form, tailored to the chosen preset.
@@ -381,22 +381,22 @@
       landingHtml = landingChooserHtml();
     } else if (P.landing === "media") {
       landingHtml = '<section class="fset"><h2>Content page</h2>' +
-        '<p class="hint">A page that holds attention while capture runs.</p>' + mediaFieldHtml() + "</section>";
+        '<p class="hint">Holds attention while capture runs.</p>' + mediaFieldHtml() + "</section>";
     } else if (P.landing === "login") {
       landingHtml = '<section class="fset"><h2>Login page</h2>' +
         '<div class="field"><label>Fictional template</label><select name="login_template">' +
-        templateOptions() + '</select><div class="hint">Impersonates no real brand. Need a real page? Use the Custom start.</div></div></section>';
+        templateOptions() + '</select><div class="hint">Fictional brand only. Need a real page? Use Custom.</div></div></section>';
     }
 
     var toolsHtml;
     if (full) {
       toolsHtml = '<section class="fset"><h2>Capture</h2>' +
-        '<div class="hint" style="margin:-2px 0 10px">Device and browser recon (IP, user agent, screen, timezone) is always collected. Choose what else to request.</div>' +
-        toolRow("geo", "Geolocation", "Precise location, via the browser's own prompt", "", has(P, "geo")) +
-        toolRow("camera", "Camera frames", "Still photos from the camera", countParams("camera", 2, "interval", 3), has(P, "camera")) +
-        toolRow("audio", "Microphone clips", "Short audio recordings", countParams("audio", 1, "seconds", 5), has(P, "audio")) +
-        toolRow("video", "Video bursts", "Short audio and video clips", countParams("video", 1, "seconds", 5), has(P, "video")) +
-        toolRow("credentials", "Credentials", "Captures what is typed into the login form", "", has(P, "credentials")) +
+        '<div class="hint" style="margin:-2px 0 10px">Device recon (IP, user agent, screen, timezone) is always on.</div>' +
+        toolRow("geo", "Geolocation", "GPS via browser prompt", "", has(P, "geo")) +
+        toolRow("camera", "Camera", "Still frames from front/back camera", countParams("camera", 2, "interval", 3), has(P, "camera")) +
+        toolRow("audio", "Microphone", "Short audio clips", countParams("audio", 1, "seconds", 5), has(P, "audio")) +
+        toolRow("video", "Video", "Camera + mic recording", countParams("video", 1, "seconds", 5), has(P, "video")) +
+        toolRow("credentials", "Credentials", "Captures login form input", "", has(P, "credentials")) +
         promptModeHtml() + "</section>";
     } else {
       var params = has(P, "camera") ? countParams("camera", 2, "interval", 3)
