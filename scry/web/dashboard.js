@@ -23,11 +23,20 @@
       body: JSON.stringify(body || {}) }).then(function (r) { return r.json(); });
   }
   function toast(msg, err) {
+    var box = document.getElementById("toast-box");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "toast-box"; box.className = "toast-box";
+      document.body.appendChild(box);
+    }
     var t = document.createElement("div");
     t.className = "toast" + (err ? " err" : "");
     t.textContent = msg;
-    document.body.appendChild(t);
-    setTimeout(function () { t.remove(); }, 3500);
+    box.appendChild(t);
+    setTimeout(function () {
+      t.classList.add("out");
+      setTimeout(function () { t.remove(); }, 220);
+    }, 3500);
   }
 
   /* ---- sidebar ---- */
@@ -665,6 +674,50 @@
     });
   }
 
+  function showHelp() {
+    if (document.querySelector(".modal-overlay")) return;
+    var u = lastUpdate || {};
+    var ver = u.current ? "v" + esc(u.current) : "v?";
+    var method = u.method ? esc(u.method) + " install" : "unknown install";
+    function kb(k, d) { return '<kbd>' + esc(k) + "</kbd><span class=\"d\">" + esc(d) + "</span>"; }
+    function ab(k, v) { return '<span class="ak">' + esc(k) + '</span><span class="av">' + v + "</span>"; }
+    var foot = u.update_available
+      ? '<span class="muted" style="flex:1">' + ver + " \u00b7 v" + esc(u.latest) + " available</span>" +
+        '<button class="btn go" id="help-update">Update</button>'
+      : '<span class="muted" style="flex:1">' + ver + " \u00b7 loopback only</span>" +
+        '<button class="btn" id="help-check">Check for updates</button>';
+    var ov = document.createElement("div");
+    ov.className = "modal-overlay";
+    ov.setAttribute("data-dismissable", "1");
+    ov.innerHTML =
+      '<div class="modal" role="dialog" aria-label="Shortcuts and about">' +
+      '<div class="modal-head"><h3>Shortcuts &amp; about</h3>' +
+      '<button class="icon-x" id="help-x" aria-label="Close">\u00d7</button></div>' +
+      '<div class="modal-body">' +
+      '<div class="section-label">Keyboard</div>' +
+      '<div class="kbd-grid">' +
+      kb("N", "New attack") +
+      kb("[", "Collapse / expand sidebar") +
+      kb("?", "Open this panel") +
+      kb("Esc", "Close a popup") +
+      "</div>" +
+      '<div class="about">' +
+      ab("Version", ver) +
+      ab("Install", method) +
+      ab("Binding", "loopback only (127.0.0.1)") +
+      ab("Source", '<a href="https://github.com/thecyberfarhan/scry" target="_blank" rel="noopener noreferrer">github.com/thecyberfarhan/scry</a>') +
+      "</div></div>" +
+      '<div class="modal-foot">' + foot + "</div></div>";
+    document.body.appendChild(ov);
+    function close() { if (ov.parentNode) ov.parentNode.removeChild(ov); }
+    ov.querySelector("#help-x").onclick = close;
+    ov.onclick = function (e) { if (e.target === ov) close(); };
+    var hu = ov.querySelector("#help-update");
+    if (hu) hu.onclick = function () { close(); runUpdate(u); };
+    var hc = ov.querySelector("#help-check");
+    if (hc) hc.onclick = function () { close(); checkUpdate(true); };
+  }
+
   document.getElementById("new-btn").onclick = function () { selected = "__new__"; render(); };
 
   var verBtn = document.getElementById("ver-btn");
@@ -672,6 +725,8 @@
     if (lastUpdate && lastUpdate.update_available) { runUpdate(lastUpdate); return; }
     checkUpdate(true);
   };
+  var helpBtn = document.getElementById("help-btn");
+  if (helpBtn) helpBtn.onclick = showHelp;
 
   var sidebar = document.getElementById("sidebar");
   var togBtn = document.getElementById("sidebar-toggle");
@@ -688,6 +743,24 @@
     var txt = togBtn.querySelector(".side-text");
     if (txt) txt.textContent = "Expand";
   }
+
+  document.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" ||
+              t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    var open = document.querySelector(".modal-overlay");
+    if (e.key === "Escape") {
+      var d = document.querySelector('.modal-overlay[data-dismissable="1"]');
+      if (d) { d.parentNode.removeChild(d); e.preventDefault(); }
+      else if (!open && selected) { selected = null; render(); e.preventDefault(); }
+      return;
+    }
+    if (open) return;  // other shortcuts are inert while a popup is up
+    if (e.key === "?" || (e.key === "/" && e.shiftKey)) { e.preventDefault(); showHelp(); }
+    else if (e.key === "n" || e.key === "N") { e.preventDefault(); selected = "__new__"; render(); }
+    else if (e.key === "[") { e.preventDefault(); togBtn.click(); }
+  });
 
   j("/api/templates").then(function (t) { templatesCache = t; }).finally(function () {
     refresh(true);

@@ -9,7 +9,15 @@
 <body>
   <aside class="sidebar" id="sidebar">
     <div class="side-brand">
-      <div class="logo"><span class="logo-mark">S</span><span class="logo-text">cry</span></div>
+      <div class="logo" title="scry">
+        <svg class="logo-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <path class="eye" d="M2 14C5.2 8.3 10.1 5.5 14 5.5C17.9 5.5 22.8 8.3 26 14C22.8 19.7 17.9 22.5 14 22.5C10.1 22.5 5.2 19.7 2 14Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+          <circle class="iris" cx="14" cy="14" r="4.3"/>
+          <circle class="pupil" cx="14" cy="14" r="1.7"/>
+          <circle class="glint" cx="15.7" cy="12.3" r="0.9"/>
+        </svg>
+        <span class="logo-text">scry</span>
+      </div>
     </div>
     <button id="new-btn" class="side-btn new-btn">
       <svg class="side-icon" viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -22,6 +30,7 @@
       <span id="ctl-dot" class="dot ok"></span>
       <span class="side-text">loopback</span>
       <button id="ver-btn" class="ver side-text" title="Check for updates">&middot; v?</button>
+      <button id="help-btn" class="help-btn side-text" title="Keyboard shortcuts & about (?)" aria-label="Help">?</button>
     </div>
     <button id="sidebar-toggle" class="side-btn toggle-btn" title="Collapse sidebar">
       <svg class="side-icon toggle-chevron" viewBox="0 0 20 20" fill="none"><path d="M12 4L6 10l6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
