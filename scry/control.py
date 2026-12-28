@@ -15,7 +15,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import capture as cap
+from . import changelog as changelog_mod
 from . import cloner, enrich, qrcode, report as report_mod, templates, update as update_mod
+from . import __version__
 from .attack import AttackConfig
 from .capture import CaptureLog
 from .manager import AttackManager
@@ -92,6 +94,8 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._json(200, update_mod.check())
         if path == "/api/clones":
             return self._json(200, {"clones": cloner.list_clones_info(self.manager.templates_dir)})
+        if path == "/api/changelog":
+            return self._json(200, {"current": __version__, "releases": changelog_mod.entries()})
         segs = [s for s in path.split("/") if s]
         if len(segs) == 4 and segs[0] == "api" and segs[1] == "attacks" and segs[3] == "events":
             return self._events(unquote(segs[2]), query)

@@ -825,14 +825,62 @@
     };
   }
 
+  function verCmp(a, b) {
+    var pa = String(a).split("."), pb = String(b).split(".");
+    for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
+      var x = parseInt(pa[i] || 0, 10), y = parseInt(pb[i] || 0, 10);
+      if (x !== y) return x < y ? -1 : 1;
+    }
+    return 0;
+  }
+
+  function showWhatsNew(since) {
+    j("/api/changelog").then(function (d) {
+      var rel = (d && d.releases) || [];
+      if (since) rel = rel.filter(function (r) { return verCmp(r.version, since) > 0; });
+      if (!rel.length) { if (!since) toast("No changelog available."); return; }
+      var body = rel.map(function (r) {
+        var secs = Object.keys(r.changes).map(function (s) {
+          var items = r.changes[s].map(function (it) { return "<li>" + esc(it) + "</li>"; }).join("");
+          return '<div class="cl-sec"><span class="cl-tag cl-' + esc(s.toLowerCase()) +
+            '">' + esc(s) + "</span><ul>" + items + "</ul></div>";
+        }).join("");
+        return '<div class="cl-rel"><div class="cl-ver">v' + esc(r.version) +
+          (r.date ? '<span class="cl-date">' + esc(r.date) + "</span>" : "") + "</div>" + secs + "</div>";
+      }).join("");
+      var title = since ? "What\u2019s new" : "Changelog";
+      var ov = document.createElement("div");
+      ov.className = "modal-overlay"; ov.setAttribute("data-dismissable", "1");
+      ov.innerHTML =
+        '<div class="modal modal-cl" role="dialog" aria-label="' + title + '">' +
+        '<div class="modal-head"><h3>' + title + "</h3>" +
+        '<button class="icon-x" id="cl-x" aria-label="Close">\u00d7</button></div>' +
+        '<div class="modal-body cl-body">' + body + "</div>" +
+        '<div class="modal-foot"><span class="muted" style="flex:1"></span>' +
+        '<button class="btn go" id="cl-done">Got it</button></div></div>';
+      document.body.appendChild(ov);
+      function close() { if (ov.parentNode) ov.parentNode.removeChild(ov); }
+      ov.querySelector("#cl-x").onclick = close;
+      ov.querySelector("#cl-done").onclick = close;
+      ov.onclick = function (e) { if (e.target === ov) close(); };
+    }).catch(function () { if (!since) toast("Could not load the changelog.", true); });
+  }
+
+  function maybeWhatsNew(u) {
+    if (!u || !u.current) return;
+    var seen = localStorage.getItem("scry-seen-version");
+    if (!seen) { localStorage.setItem("scry-seen-version", u.current); return; }
+    if (verCmp(u.current, seen) > 0) {
+      showWhatsNew(seen);
+      localStorage.setItem("scry-seen-version", u.current);
+    }
+  }
+
   document.getElementById("new-btn").onclick = function () { selected = "__new__"; render(); };
   document.getElementById("clones-btn").onclick = function () { selected = "__clones__"; render(); };
 
   var verBtn = document.getElementById("ver-btn");
-  if (verBtn) verBtn.onclick = function () {
-    if (lastUpdate && lastUpdate.update_available) { runUpdate(lastUpdate); return; }
-    checkUpdate(true);
-  };
+  if (verBtn) verBtn.onclick = function () { showWhatsNew(); };
   var sidebar = document.getElementById("sidebar");
   var togBtn = document.getElementById("sidebar-toggle");
   function syncToggle(collapsed) {
@@ -866,7 +914,7 @@
 
   j("/api/templates").then(function (t) { templatesCache = t; }).finally(function () {
     refresh(true);
-    checkUpdate();
+    checkUpdate().then(maybeWhatsNew);
     setInterval(function () {
       refresh(false); pollEvents();
       if (isAttackView()) renderProfiles(selected);

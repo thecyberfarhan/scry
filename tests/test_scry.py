@@ -678,3 +678,35 @@ def test_clones_api_list_delete_preview(control):
         assert False, "deleting a missing clone should 404"
     except urllib.error.HTTPError as exc:
         assert exc.code == 404
+
+
+# ---- changelog ------------------------------------------------------------
+from scry import changelog as _changelog
+
+
+def test_changelog_parse():
+    text = (
+        "# Changelog\n\n## [Unreleased]\n\n"
+        "## [0.7.0] - 2026-12-29\n### Added\n- one\n- two that wraps\n  onto a line\n"
+        "### Fixed\n- a fix\n\n"
+        "## [0.6.0] - 2026-12-28\n### Added\n- clones page\n"
+    )
+    rel = _changelog.parse(text)
+    assert [r["version"] for r in rel] == ["0.7.0", "0.6.0"]
+    assert rel[0]["date"] == "2026-12-29"
+    assert rel[0]["changes"]["Added"] == ["one", "two that wraps onto a line"]
+    assert rel[0]["changes"]["Fixed"] == ["a fix"]
+    assert rel[1]["changes"]["Added"] == ["clones page"]
+
+
+def test_changelog_shipped_file_parses():
+    rel = _changelog.entries()
+    assert rel and rel[0]["version"]  # the repo CHANGELOG.md parses to >=1 release
+    assert all("version" in r and "changes" in r for r in rel)
+
+
+def test_changelog_api(control):
+    mgr, base = control
+    st, out = _get(base + "/api/changelog")
+    data = json.loads(out)
+    assert st == 200 and "current" in data and isinstance(data["releases"], list)
