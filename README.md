@@ -189,6 +189,8 @@ Clones the page into a reusable template, then serves it. Re-run `clone` to refr
 
 The dashboard has a dedicated **Clones** page (sidebar) to do the same from the browser: paste a URL to clone it, then preview, re-clone, or remove each saved clone. A plain HTML login form clones best; pages that log in with JavaScript and tokens (Instagram, Google) are flagged as not capturable, since there is no real form to intercept.
 
+For those JS/token logins, use the **Template library** (sidebar) instead: ready-made static login pages maintained by open-source tools. Browse them, preview one rendered, and import it with a click; it becomes a normal clone you can use as a landing page. Pages are fetched on demand from the source repo (nothing is vendored), and "Check for updates" flags any whose upstream has changed. These are static training replicas for authorized use only, so token/2FA logins still cannot be truly captured.
+
 ### Serve on the LAN
 
 ```bash

@@ -7,6 +7,14 @@ this file to show you what changed after an update.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+### Added
+- A Template library (sidebar): browse ready-made login pages from open-source
+  tools, filter by source, preview them rendered, and import one with a click.
+  An imported page becomes a normal clone you can use as a landing page.
+- "Check for updates" on the library flags imported templates whose upstream
+  page has changed, so you can re-import the latest.
+
 ## [0.7.0] - 2026-12-29
 ### Added
 - Keyboard shortcuts are shown inline (an `N` hint on New attack); the sidebar
@@ -64,7 +72,8 @@ this file to show you what changed after an update.
   for authorized training; a site cloner; offline reverse geocoding; and
   report export (Markdown / JSON / HTML).
 
-[Unreleased]: https://github.com/thecyberfarhan/scry/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/thecyberfarhan/scry/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/thecyberfarhan/scry/releases/tag/v0.8.0
 [0.7.0]: https://github.com/thecyberfarhan/scry/releases/tag/v0.7.0
 [0.6.0]: https://github.com/thecyberfarhan/scry/releases/tag/v0.6.0
 [0.5.0]: https://github.com/thecyberfarhan/scry/releases/tag/v0.5.0

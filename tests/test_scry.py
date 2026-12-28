@@ -710,3 +710,45 @@ def test_changelog_api(control):
     st, out = _get(base + "/api/changelog")
     data = json.loads(out)
     assert st == 200 and "current" in data and isinstance(data["releases"], list)
+
+
+# ---- template library -----------------------------------------------------
+from scry import library as _library
+
+
+def test_library_index_and_sources():
+    assert _library.sources() and _library.sources()[0]["id"] == "zphisher"
+    assert len(_library._TEMPLATES) >= 10
+    for t in _library._TEMPLATES:
+        assert t["raw_base"].startswith("https://raw.githubusercontent.com/")
+        assert t["html_file"] and t["slug"] and t["label"]
+
+
+def test_library_canonical_slug():
+    assert _library.canonical_slug("FB") == "facebook"
+    assert _library.canonical_slug("office365") == "microsoft"
+    assert _library.canonical_slug("instagram") == "instagram"
+
+
+def test_library_catalog_imported_flag(tmp_path):
+    tpl = tmp_path / "templates"
+    cat = _library.catalog(tpl)
+    assert cat and all(c["imported"] is False for c in cat)
+    # seed one as if imported
+    slug = cat[0]["slug"]
+    _seed_clone(tpl, slug, "<form><input type='password'></form>")
+    cat2 = _library.catalog(tpl)
+    assert next(c for c in cat2 if c["slug"] == slug)["imported"] is True
+
+
+def test_library_api_shape(control):
+    mgr, base = control
+    st, out = _get(base + "/api/library")
+    data = json.loads(out)
+    assert st == 200 and data["sources"] and isinstance(data["templates"], list)
+    # unknown import slug -> 404
+    try:
+        _post(base + "/api/library/import", json.dumps({"slug": "nope-xyz"}).encode())
+        assert False, "unknown slug should 404"
+    except urllib.error.HTTPError as exc:
+        assert exc.code == 404

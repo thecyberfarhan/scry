@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import capture as cap
 from . import changelog as changelog_mod
-from . import cloner, enrich, qrcode, report as report_mod, templates, update as update_mod
+from . import cloner, enrich, library as library_mod, qrcode, report as report_mod, templates, update as update_mod
 from . import __version__
 from .attack import AttackConfig
 from .capture import CaptureLog
@@ -96,6 +96,9 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._json(200, {"clones": cloner.list_clones_info(self.manager.templates_dir)})
         if path == "/api/changelog":
             return self._json(200, {"current": __version__, "releases": changelog_mod.entries()})
+        if path == "/api/library":
+            return self._json(200, {"sources": library_mod.sources(),
+                                    "templates": library_mod.catalog(self.manager.templates_dir)})
         segs = [s for s in path.split("/") if s]
         if len(segs) == 4 and segs[0] == "api" and segs[1] == "attacks" and segs[3] == "events":
             return self._events(unquote(segs[2]), query)
@@ -107,6 +110,8 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._qr(unquote(segs[2]))
         if len(segs) == 4 and segs[0] == "api" and segs[1] == "clones" and segs[3] == "preview":
             return self._clone_preview(unquote(segs[2]))
+        if len(segs) == 4 and segs[0] == "api" and segs[1] == "library" and segs[2] == "preview":
+            return self._library_preview(unquote(segs[3]))
         if len(segs) >= 3 and segs[0] == "scry" and segs[1] == "media":
             return self._media(unquote(segs[2]), "/".join(segs[3:]))
         return self._send(404, b"not found")
@@ -122,6 +127,10 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._clone()
         if segs == ["api", "clone", "delete"]:
             return self._clone_delete()
+        if segs == ["api", "library", "import"]:
+            return self._library_import()
+        if segs == ["api", "library", "check"]:
+            return self._json(200, {"updated": library_mod.check_updates(self.manager.templates_dir)})
         if segs == ["api", "update", "apply"]:
             return self._json(200, update_mod.apply())
         if segs == ["api", "update", "run"]:
@@ -238,6 +247,28 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "missing name"})
         ok = cloner.remove_clone(name, self.manager.templates_dir)
         return self._json(200 if ok else 404, {"deleted": ok})
+
+    def _library_import(self) -> None:
+        body = self._body_json()
+        slug = (body.get("slug") or "").strip()
+        if not slug:
+            return self._json(400, {"error": "missing slug"})
+        try:
+            res = library_mod.import_template(slug, self.manager.templates_dir)
+        except KeyError:
+            return self._json(404, {"error": f"no template {slug!r}"})
+        except Exception as exc:
+            return self._json(400, {"error": f"import failed: {exc}"})
+        return self._json(200, res)
+
+    def _library_preview(self, slug: str) -> None:
+        try:
+            doc = library_mod.preview_html(slug)
+        except Exception as exc:
+            return self._send(502, f"preview failed: {exc}".encode("utf-8"))
+        if doc is None:
+            return self._send(404, b"no such template")
+        self._send(200, doc.encode("utf-8"), "text/html; charset=utf-8")
 
     def _clone_preview(self, name: str) -> None:
         doc = cloner.read_clone(name, self.manager.templates_dir)

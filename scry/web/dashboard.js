@@ -70,6 +70,9 @@
     renderSidebar();
     var cb = document.getElementById("clones-btn");
     if (cb) cb.classList.toggle("active", selected === "__clones__");
+    var lb = document.getElementById("library-btn");
+    if (lb) lb.classList.toggle("active", selected === "__library__");
+    if (selected === "__library__") return renderLibrary();
     if (selected === "__clones__") return renderClones();
     if (selected === "__new__") return renderCreate();
     var a = currentAttack();
@@ -344,6 +347,106 @@
   var PRESET_ORDER = ["camera", "audio", "video", "location", "creds", "all", "custom"];
 
   function has(P, key) { return P.tools.indexOf(key) >= 0; }
+
+  /* ---- template library ---- */
+  var libFilter = "all";
+  function renderLibrary() {
+    mainEl.innerHTML =
+      '<div class="view view-wide"><div class="head"><h1>Template library</h1>' +
+      '<div class="controls"><button class="btn" id="lib-check">Check for updates</button></div></div>' +
+      '<p class="muted" style="margin:2px 0 16px">Ready-made login pages from open-source tools. ' +
+      "Import one and it becomes a clone you can use as a landing page. For authorized training only; " +
+      "these are static replicas, so token/2FA logins still can't be truly captured.</p>" +
+      '<div class="lib-filter" id="lib-filter"></div>' +
+      '<div id="lib-grid"><p class="muted" style="padding:8px">Loading\u2026</p></div></div>';
+    document.getElementById("lib-check").onclick = function () {
+      var b = this; b.disabled = true; b.textContent = "Checking\u2026";
+      post("/api/library/check", {}).then(function (r) {
+        b.disabled = false; b.textContent = "Check for updates";
+        var n = (r.updated || []).length;
+        toast(n ? n + " template(s) have upstream updates" : "All imported templates are up to date");
+        libUpdated = {}; (r.updated || []).forEach(function (s) { libUpdated[s] = true; });
+        loadLibrary();
+      }).catch(function () { b.disabled = false; b.textContent = "Check for updates"; });
+    };
+    loadLibrary();
+  }
+
+  var libUpdated = {};
+  function loadLibrary() {
+    j("/api/library").then(function (d) {
+      var grid = document.getElementById("lib-grid");
+      var filt = document.getElementById("lib-filter");
+      if (!grid) return;
+      var tpls = (d && d.templates) || [];
+      var srcs = (d && d.sources) || [];
+      // source filter chips
+      var chips = '<button class="chip' + (libFilter === "all" ? " on" : "") + '" data-src="all">All</button>';
+      srcs.forEach(function (s) {
+        var count = tpls.filter(function (t) { return t.source === s.id; }).length;
+        chips += '<button class="chip' + (libFilter === s.id ? " on" : "") + '" data-src="' +
+          esc(s.id) + '">' + esc(s.label) + " \u00b7 " + count + "</button>";
+      });
+      if (filt) {
+        filt.innerHTML = chips;
+        filt.querySelectorAll(".chip").forEach(function (c) {
+          c.onclick = function () { libFilter = c.getAttribute("data-src"); loadLibrary(); };
+        });
+      }
+      var shown = tpls.filter(function (t) { return libFilter === "all" || t.source === libFilter; });
+      grid.innerHTML = '<div class="clone-grid">' + shown.map(libCard).join("") + "</div>";
+      shown.forEach(wireLibCard);
+    }).catch(function () {
+      var grid = document.getElementById("lib-grid");
+      if (grid) grid.innerHTML = '<p class="hint error" style="padding:8px">Could not load the library.</p>';
+    });
+  }
+
+  function libCard(t) {
+    var state = t.imported
+      ? (libUpdated[t.slug]
+         ? '<button class="btn go" data-a="update">Update</button>'
+         : '<span class="tag ok">Imported</span>')
+      : '<button class="btn go" data-a="import">Import</button>';
+    return '<div class="clone-card" data-slug="' + esc(t.slug) + '">' +
+      '<div class="clone-head"><span class="clone-name">' + esc(t.label) + "</span>" +
+      '<span class="tag">' + esc(t.source_label) + "</span></div>" +
+      '<div class="clone-meta">' + esc(t.license) + " \u00b7 static login page</div>" +
+      '<div class="clone-actions">' +
+      '<button class="btn" data-a="preview">Preview</button>' + state +
+      (t.imported ? '<button class="btn bad" data-a="remove">Remove</button>' : "") +
+      '</div><div class="hint" data-status></div></div>';
+  }
+
+  function wireLibCard(t) {
+    var card = mainEl.querySelector('.clone-card[data-slug="' + cssEsc(t.slug) + '"]');
+    if (!card) return;
+    var status = card.querySelector("[data-status]");
+    var prev = card.querySelector('[data-a="preview"]');
+    if (prev) prev.onclick = function () {
+      window.open("/api/library/preview/" + encodeURIComponent(t.slug), "_blank", "noopener");
+    };
+    function doImport(verb) {
+      status.textContent = verb + " " + t.label + "\u2026"; status.className = "hint";
+      post("/api/library/import", { slug: t.slug }).then(function (r) {
+        if (r.error) { status.textContent = "Failed: " + r.error; status.className = "hint error"; return; }
+        delete libUpdated[t.slug];
+        toast(verb === "Updating" ? "updated '" + t.slug + "'" : "imported '" + t.slug + "' \u2014 it's now in Clones");
+        loadLibrary();
+      }).catch(function () { status.textContent = "Import failed."; status.className = "hint error"; });
+    }
+    var imp = card.querySelector('[data-a="import"]');
+    if (imp) imp.onclick = function () { doImport("Importing"); };
+    var upd = card.querySelector('[data-a="update"]');
+    if (upd) upd.onclick = function () { doImport("Updating"); };
+    var rm = card.querySelector('[data-a="remove"]');
+    if (rm) rm.onclick = function () {
+      if (!confirm("Remove the imported template '" + t.slug + "'?")) return;
+      post("/api/clone/delete", { name: t.slug }).then(function (r) {
+        if (r.deleted) { toast("removed '" + t.slug + "'"); loadLibrary(); }
+      });
+    };
+  }
 
   /* ---- clones manager ---- */
   function renderClones() {
@@ -878,6 +981,7 @@
 
   document.getElementById("new-btn").onclick = function () { selected = "__new__"; render(); };
   document.getElementById("clones-btn").onclick = function () { selected = "__clones__"; render(); };
+  document.getElementById("library-btn").onclick = function () { selected = "__library__"; render(); };
 
   var verBtn = document.getElementById("ver-btn");
   if (verBtn) verBtn.onclick = function () { showWhatsNew(); };

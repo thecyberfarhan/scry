@@ -384,6 +384,15 @@ section > .panel { border: 0; border-radius: 0; box-shadow: none; background: tr
 /* ================================================================
    CLONES MANAGER
    ================================================================ */
+.lib-filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.chip {
+  padding: 6px 13px; border-radius: 99px; cursor: pointer;
+  background: var(--card); border: 1px solid var(--border); color: var(--muted);
+  font: inherit; font-size: 12px; font-weight: 600; transition: all 120ms;
+}
+.chip:hover { color: var(--ink); border-color: var(--border2); }
+.chip.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent2); }
+
 .clone-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px;
 }
