@@ -7,16 +7,27 @@
   <link rel="stylesheet" href="/scry/dashboard.css">
 </head>
 <body>
-  <aside class="sidebar">
-    <div class="logo">sc<span>ry</span></div>
-    <button id="new-btn" class="new-btn">+ New attack</button>
-    <div class="list-head">Attacks</div>
+  <aside class="sidebar" id="sidebar">
+    <div class="side-brand">
+      <div class="logo"><span class="logo-mark">S</span><span class="logo-text">cry</span></div>
+    </div>
+    <button id="new-btn" class="side-btn new-btn">
+      <svg class="side-icon" viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span class="side-text">New attack</span>
+    </button>
+    <div class="list-head"><span class="side-text">Attacks</span></div>
     <nav id="attack-list" class="attack-list"></nav>
-    <div class="side-foot"><span id="ctl-dot" class="dot ok"></span> control panel &middot; loopback</div>
+    <div id="update-slot" class="update-slot"></div>
+    <div class="side-status">
+      <span id="ctl-dot" class="dot ok"></span>
+      <span class="side-text">loopback</span>
+    </div>
+    <button id="sidebar-toggle" class="side-btn toggle-btn" title="Collapse sidebar">
+      <svg class="side-icon toggle-chevron" viewBox="0 0 20 20" fill="none"><path d="M12 4L6 10l6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="side-text">Collapse</span>
+    </button>
   </aside>
-
   <main id="main" class="main"><!-- view rendered by dashboard.js --></main>
-
   <script src="/scry/dashboard.js"></script>
 </body>
 </html>

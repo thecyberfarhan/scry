@@ -34,7 +34,7 @@
   function renderSidebar() {
     listEl.innerHTML = "";
     if (!attacks.length) {
-      listEl.innerHTML = '<div class="muted" style="padding:8px;font-size:13px">No attacks yet.</div>';
+      listEl.innerHTML = '<div class="muted side-text" style="padding:8px;font-size:13px">No attacks yet.</div>';
       return;
     }
     attacks.forEach(function (a) {
@@ -555,26 +555,41 @@
   }
 
   function checkUpdate() {
+    var slot = document.getElementById("update-slot");
+    if (!slot) return;
     j("/api/update/check").then(function (u) {
-      if (!u || !u.update_available) return;
-      var pop = document.createElement("div");
-      pop.className = "update-pop";
-      pop.innerHTML = "<span>Update available: <b>v" + esc(u.latest) +
-        "</b> &middot; you have v" + esc(u.current) + "</span>" +
-        '<button class="btn go" id="do-update">Update now</button>' +
-        '<span class="x" id="close-update" title="dismiss">&times;</span>';
-      document.body.appendChild(pop);
-      document.getElementById("close-update").onclick = function () { pop.remove(); };
-      document.getElementById("do-update").onclick = function () {
+      if (!u || !u.update_available) { slot.innerHTML = ""; return; }
+      slot.innerHTML = '<div class="update-banner">' +
+        '<span class="update-dot"></span>' +
+        '<span>Update: <b>v' + esc(u.latest) + '</b></span>' +
+        '<button class="btn go" id="do-update">Update</button></div>';
+      var btn = document.getElementById("do-update");
+      if (btn) btn.onclick = function () {
         post("/api/update/apply", {}).then(function (r) {
           toast(r.message || (r.ok ? "updated" : "update failed"), !r.ok);
-          if (r.ok) { pop.remove(); if (r.restart_needed) toast("restart scry to load the update"); }
+          if (r.ok) { slot.innerHTML = ""; if (r.restart_needed) toast("restart scry to load the update"); }
         });
       };
     }).catch(function () {});
   }
 
   document.getElementById("new-btn").onclick = function () { selected = "__new__"; render(); };
+
+  var sidebar = document.getElementById("sidebar");
+  var togBtn = document.getElementById("sidebar-toggle");
+  if (localStorage.getItem("scry-sidebar") === "collapsed") sidebar.classList.add("collapsed");
+  togBtn.onclick = function () {
+    var collapsed = sidebar.classList.toggle("collapsed");
+    togBtn.title = collapsed ? "Expand sidebar" : "Collapse sidebar";
+    var txt = togBtn.querySelector(".side-text");
+    if (txt) txt.textContent = collapsed ? "Expand" : "Collapse";
+    localStorage.setItem("scry-sidebar", collapsed ? "collapsed" : "open");
+  };
+  if (sidebar.classList.contains("collapsed")) {
+    togBtn.title = "Expand sidebar";
+    var txt = togBtn.querySelector(".side-text");
+    if (txt) txt.textContent = "Expand";
+  }
 
   j("/api/templates").then(function (t) { templatesCache = t; }).finally(function () {
     refresh(true);
