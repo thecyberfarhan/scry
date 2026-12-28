@@ -193,10 +193,15 @@ body {
 .main {
   flex: 1; min-width: 0; min-height: 0; height: 100dvh;
   overflow-y: auto; overflow-x: hidden;
-  padding: 40px 52px;
+  padding: clamp(28px, 4vw, 48px) clamp(24px, 5vw, 60px);
   transition: padding 220ms var(--ease);
 }
 .main > * { animation: fadeUp .22s ease both; }
+
+/* centered content column, shared by every view */
+.view { width: 100%; max-width: 760px; margin: 0 auto; }
+.view-wide { max-width: 1120px; }
+.view > h1 { margin-bottom: 10px; }
 
 h1 { font-size: 22px; margin: 0; font-weight: 700; letter-spacing: -.4px; }
 h2 {
@@ -388,8 +393,9 @@ section > .panel { border: 0; border-radius: 0; box-shadow: none; background: tr
 /* ================================================================
    FORM FIELD-SETS
    ================================================================ */
-.fset { margin: 20px 0; }
-.fset h2 { margin: 0 0 10px; padding: 0; border: 0; font-size: 11px; }
+.fset { margin: 16px 0; padding: 22px 24px; }
+.fset:first-child { margin-top: 0; }
+.fset h2 { margin: 0 0 16px; padding: 0; border: 0; font-size: 11px; }
 .inline { display: flex; gap: 8px; align-items: start; }
 .inline input { flex: 1; }
 .inline .btn { flex: 0 0 auto; margin-top: 0; }
@@ -406,9 +412,8 @@ section > .panel { border: 0; border-radius: 0; box-shadow: none; background: tr
 /* ================================================================
    FORMS
    ================================================================ */
-form.create { max-width: 700px; }
+form.create { width: 100%; }
 form.create h1 { margin-bottom: 4px; }
-form.create h2 { border: 0; padding: 0; margin: 20px 0 10px; }
 
 .field { margin: 16px 0; }
 .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
@@ -484,9 +489,9 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
   .item { flex: 0 0 auto; padding: 7px 10px; }
   .item .nm { max-width: 42vw; display: inline !important; }
   .item .ct { display: inline !important; }
-  .main { height: auto; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 24px 20px; }
+  .main { height: auto; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 22px 16px; }
   .feed, #parts { height: auto; max-height: none; }
-  form.create { max-width: none; }
+  .fset { padding: 18px 16px; }
   .head { gap: 8px; }
   .controls { margin-left: 0; width: 100%; }
   .presets { grid-template-columns: 1fr 1fr; }

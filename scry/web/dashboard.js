@@ -81,13 +81,14 @@
       : '<span class="muted">not running</span>';
 
     mainEl.innerHTML =
+      '<div class="view view-wide">' +
       '<div class="head"><h1>' + esc(a.name) + "</h1>" +
       '<span class="state-pill ' + esc(a.state) + '">' + esc(a.state) + "</span>" +
       link + '<div class="controls">' + controls + "</div></div>" +
       '<div class="muted" style="margin-top:6px">template: <b>' + esc(a.landing) +
       "</b> &middot; tools: " + esc(toolSummary(a.capture)) + "</div>" +
       '<div class="grid"><section><h2>Live feed</h2><div class="panel feed" id="feed"></div></section>' +
-      '<section><h2>Captured</h2><div class="panel" id="parts"></div></section></div>';
+      '<section><h2>Captured</h2><div class="panel" id="parts"></div></section></div></div>';
 
     mainEl.querySelectorAll("[data-act]").forEach(function (b) {
       b.onclick = function () { doAction(a.name, b.getAttribute("data-act")); };
@@ -329,9 +330,9 @@
         '<span class="pname">' + esc(PRESETS[k].label) + "</span>" +
         '<span class="pdesc">' + esc(PRESETS[k].desc) + "</span></button>";
     }).join("");
-    mainEl.innerHTML = "<h1>New attack</h1>" +
+    mainEl.innerHTML = '<div class="view"><h1>New attack</h1>' +
       '<p class="muted" style="margin:2px 0 16px">Pick a quick start or build your own.</p>' +
-      '<div class="presets">' + cards + "</div>";
+      '<div class="presets">' + cards + "</div></div>";
     mainEl.querySelectorAll(".preset").forEach(function (b) {
       b.onclick = function () { renderBuild(b.getAttribute("data-preset")); };
     });
@@ -408,6 +409,7 @@
     }
 
     mainEl.innerHTML =
+      '<div class="view">' +
       '<div class="crumb"><button type="button" class="link-back" id="back-presets">&larr; All presets</button></div>' +
       "<h1>New attack &middot; " + esc(P.label) + "</h1>" +
       '<form class="create" id="cform" data-preset="' + esc(presetKey) + '">' +
@@ -420,7 +422,7 @@
       '<div class="field small"><label>Port</label><input type="number" name="port" value="8080"></div>' +
       "</div></section>" +
       landingHtml + toolsHtml +
-      '<div class="field"><button type="submit" class="btn go">Launch attack</button></div></form>';
+      '<div class="field"><button type="submit" class="btn go">Launch attack</button></div></form></div>';
 
     document.getElementById("back-presets").onclick = renderCreate;
     if (full) {
