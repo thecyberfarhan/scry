@@ -86,7 +86,8 @@
 
     var link = a.landing_url
       ? '<span class="link-chip" id="link">' + esc(a.landing_url) + "</span>" +
-        '<button class="btn" data-act="copy">Copy link</button>'
+        '<button class="btn" data-act="copy">Copy link</button>' +
+        '<button class="btn" data-act="qr">QR</button>'
       : '<span class="muted">not running</span>';
 
     mainEl.innerHTML =
@@ -128,6 +129,11 @@
       var el = document.getElementById("link");
       if (el) navigator.clipboard && navigator.clipboard.writeText(el.textContent);
       toast("link copied");
+      return;
+    }
+    if (act === "qr") {
+      var le = document.getElementById("link");
+      showQR(name, le ? le.textContent : "");
       return;
     }
     if (act === "report") {
@@ -672,6 +678,38 @@
       append("\nupdate error: " + (e && e.message ? e.message : e) + "\n");
       finish(false);
     });
+  }
+
+  function showQR(name, url) {
+    var ov = document.createElement("div");
+    ov.className = "modal-overlay";
+    ov.setAttribute("data-dismissable", "1");
+    ov.innerHTML =
+      '<div class="modal modal-qr" role="dialog" aria-label="Capture link QR code">' +
+      '<div class="modal-head"><h3>Scan to open the link</h3>' +
+      '<button class="icon-x" id="qr-x" aria-label="Close">\u00d7</button></div>' +
+      '<div class="modal-body qr-body">' +
+      '<div class="qr-frame"><img id="qr-img" alt="QR code" src="/api/attacks/' +
+      encodeURIComponent(name) + '/qr"></div>' +
+      '<p class="qr-url">' + esc(url) + "</p>" +
+      '<p class="hint">Point a phone camera on the same network at this code. ' +
+      "It only works while the attack is running.</p></div>" +
+      '<div class="modal-foot"><span class="muted" style="flex:1"></span>' +
+      '<button class="btn" id="qr-copy">Copy link</button>' +
+      '<button class="btn go" id="qr-close">Done</button></div></div>';
+    document.body.appendChild(ov);
+    function close() { if (ov.parentNode) ov.parentNode.removeChild(ov); }
+    ov.querySelector("#qr-x").onclick = close;
+    ov.querySelector("#qr-close").onclick = close;
+    ov.onclick = function (e) { if (e.target === ov) close(); };
+    ov.querySelector("#qr-copy").onclick = function () {
+      if (navigator.clipboard) navigator.clipboard.writeText(url);
+      toast("link copied");
+    };
+    ov.querySelector("#qr-img").onerror = function () {
+      this.replaceWith(Object.assign(document.createElement("p"),
+        { className: "hint error", textContent: "Could not render the QR code." }));
+    };
   }
 
   function showHelp() {

@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import capture as cap
-from . import cloner, enrich, report as report_mod, templates, update as update_mod
+from . import cloner, enrich, qrcode, report as report_mod, templates, update as update_mod
 from .attack import AttackConfig
 from .capture import CaptureLog
 from .manager import AttackManager
@@ -97,6 +97,8 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._report(unquote(segs[2]))
         if len(segs) == 4 and segs[0] == "api" and segs[1] == "attacks" and segs[3] == "profiles":
             return self._profiles(unquote(segs[2]))
+        if len(segs) == 4 and segs[0] == "api" and segs[1] == "attacks" and segs[3] == "qr":
+            return self._qr(unquote(segs[2]))
         if len(segs) >= 3 and segs[0] == "scry" and segs[1] == "media":
             return self._media(unquote(segs[2]), "/".join(segs[3:]))
         return self._send(404, b"not found")
@@ -262,6 +264,17 @@ class _ControlHandler(BaseHTTPRequestHandler):
             by_sid[sid].append(d)
         profiles = [enrich.build_profile(sid, by_sid[sid]) for sid in order]
         self._json(200, {"profiles": profiles})
+
+    def _qr(self, name: str) -> None:
+        running = self.manager.get_running(name)
+        url = running.landing_url if running else ""
+        if not url:
+            return self._send(404, b"attack is not running")
+        try:
+            doc = qrcode.svg(url)
+        except ValueError:
+            return self._send(422, b"link too long for a QR code")
+        self._send(200, doc.encode("utf-8"), "image/svg+xml; charset=utf-8")
 
     def _media(self, name: str, rel: str) -> None:
         if not self.manager.store.exists(name):

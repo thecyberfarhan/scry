@@ -504,3 +504,103 @@ def test_server_origin_ip_from_forwarded_header(running_attack):
     dev = next(e for e in r.log.all_events() if e.kind == "device")
     assert dev.client_ip == "127.0.0.1"   # the real socket peer (loopback here)
     assert dev.public_ip == "8.8.8.8"     # first hop from the proxy header
+
+
+# ---- QR encoder -----------------------------------------------------------
+import hashlib
+from scry import qrcode as _qr
+
+
+def test_qr_reed_solomon_vector():
+    # canonical "HELLO WORLD" v1-M data -> known EC codewords
+    data = [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17]
+    assert _qr._rs_ec(data, 10) == [196, 35, 39, 119, 235, 215, 231, 226, 93, 23]
+
+
+def _fingerprint(text):
+    m = _qr.matrix(text, "M")
+    bits = "".join("1" if v else "0" for row in m for v in row)
+    return len(m), hashlib.sha256(bits.encode()).hexdigest()
+
+
+def test_qr_golden_matrices():
+    # matrices verified decodable by an independent scanner (zbar)
+    assert _fingerprint("HELLO") == (
+        21, "32fbc389880456d584e32bdf2c31372391c92f9f853e119a75bec5e14c380a23")
+    assert _fingerprint("http://127.0.0.1:8787/") == (
+        25, "61c135db158960895c9e73544323b1b52b5d46d6a0fd87928e9be018c04673ac")
+
+
+def test_qr_version_selection_and_svg():
+    assert _qr._choose_version(len(b"scry"), "M") == 1
+    assert _qr._choose_version(len(b"x" * 200), "M") == 10
+    doc = _qr.svg("http://192.168.1.5:8080/")
+    assert doc.startswith("<svg") and doc.rstrip().endswith("</svg>")
+    assert "<rect" in doc
+
+
+def test_qr_roundtrip_self_decode():
+    # decode our own matrix with an independent reader and check the payload
+    for text in ["scry", "http://10.0.0.5:9000/a/b", "HELLO WORLD 123"]:
+        assert _decode_qr(_qr.matrix(text, "M")) == text
+
+
+def _decode_qr(mat):
+    n = len(mat)
+    version = (n - 17) // 4
+    g = _qr._Grid(version)
+    g.draw_function("M")
+    # recover mask from the format bits (first copy, MSB-first)
+    copy1, _ = g._format_cells()
+    val = 0
+    for k, (r, c) in enumerate(copy1):
+        val |= (1 if mat[r][c] else 0) << (14 - k)
+    mask = ((val ^ 0x5412) >> 10) & 7
+    # unmask the data modules
+    m = [[mat[r][c] for c in range(n)] for r in range(n)]
+    for r in range(n):
+        for c in range(n):
+            if not g.fn[r][c] and _qr._mask_bit(mask, r, c):
+                m[r][c] = not m[r][c]
+    # read the zigzag stream
+    bits = []
+    col = n - 1
+    up = True
+    while col > 0:
+        if col == 6:
+            col = 5
+        for i in range(n):
+            row = (n - 1 - i) if up else i
+            for cc in (col, col - 1):
+                if not g.fn[row][cc]:
+                    bits.append(1 if m[row][cc] else 0)
+        up = not up
+        col -= 2
+    # de-interleave back into data codewords, then parse byte mode
+    words = [int("".join(map(str, bits[i:i + 8])), 2) for i in range(0, len(bits) // 8 * 8, 8)]
+    ec_count, groups = _qr._BLOCKS[(version, "M")]
+    sizes = []
+    for num, size in groups:
+        sizes += [size] * num
+    total_data = sum(sizes)
+    data_words = words[:total_data]
+    # columns were interleaved; rebuild per-block data in order
+    blocks = [[] for _ in sizes]
+    idx = 0
+    for col_i in range(max(sizes)):
+        for b, size in enumerate(sizes):
+            if col_i < size:
+                blocks[b].append(data_words[idx])
+                idx += 1
+    flat = [w for blk in blocks for w in blk]
+    stream = []
+    for w in flat:
+        for i in range(7, -1, -1):
+            stream.append((w >> i) & 1)
+    assert stream[:4] == [0, 1, 0, 0]  # byte mode
+    cc_bits = 8 if version <= 9 else 16
+    count = int("".join(map(str, stream[4:4 + cc_bits])), 2)
+    start = 4 + cc_bits
+    out = bytes(int("".join(map(str, stream[start + 8 * i:start + 8 * i + 8])), 2)
+                for i in range(count))
+    return out.decode("utf-8")
