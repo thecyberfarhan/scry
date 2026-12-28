@@ -291,48 +291,188 @@
   }
 
   /* ---- create form ---- */
+  function templateOptions() {
+    return ((templatesCache && templatesCache.builtin) || []).map(function (t) {
+      return '<option value="' + esc(t) + '">' + esc(t) + "</option>";
+    }).join("");
+  }
+  function cloneOptions() {
+    var cl = (templatesCache && templatesCache.clones) || [];
+    if (!cl.length) return '<option value="">no clones yet - clone one above</option>';
+    return cl.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + "</option>"; }).join("");
+  }
+  // Quick-start presets. `landing`: media | login | none | full (full = chooser).
+  var PRESETS = {
+    camera:   { label: "Camera",      tools: ["camera"],      landing: "media",
+                desc: "Snap photos from the camera." },
+    audio:    { label: "Microphone",  tools: ["audio"],       landing: "media",
+                desc: "Record short audio clips." },
+    video:    { label: "Video",       tools: ["video"],       landing: "media",
+                desc: "Capture short audio and video." },
+    location: { label: "Location",    tools: ["geo"],         landing: "none",
+                desc: "Pinpoint location via the browser." },
+    creds:    { label: "Credentials", tools: ["credentials"], landing: "login",
+                desc: "Fake login that captures a password." },
+    all:      { label: "Everything",  tools: ["geo", "camera", "audio", "video", "credentials"],
+                landing: "full", desc: "Every capture at once." },
+    custom:   { label: "Custom",      tools: [],              landing: "full",
+                desc: "Pick the landing and tools yourself." }
+  };
+  var PRESET_ORDER = ["camera", "audio", "video", "location", "creds", "all", "custom"];
+
+  function has(P, key) { return P.tools.indexOf(key) >= 0; }
+
+  // Step 1: pick a preset.
   function renderCreate() {
-    var opts = "";
-    if (templatesCache) {
-      templatesCache.builtin.forEach(function (t) { opts += '<option value="' + esc(t) + '">' + esc(t) + "</option>"; });
-      templatesCache.clones.forEach(function (c) { opts += '<option value="clone:' + esc(c) + '">clone: ' + esc(c) + "</option>"; });
-    }
-    opts += '<option value="lure">lure (media/recon page)</option>';
-    mainEl.innerHTML =
-      '<h1>New attack</h1><form class="create" id="cform">' +
-      '<div class="row2"><div class="field"><label>Name (blank = temporary)</label>' +
-      '<input type="text" name="name" placeholder="e.g. floor-3-phish"></div>' +
-      '<div class="field small"><label>Host</label><select name="host">' +
-      '<option value="127.0.0.1">127.0.0.1 (this machine)</option><option value="lan">LAN</option></select></div>' +
-      '<div class="field small"><label>Port</label><input type="number" name="port" value="8080"></div></div>' +
-      '<div class="field"><label>Landing page</label><select name="landing">' + opts + "</select></div>" +
-      '<div class="field"><label>Lure (optional, for media capture)</label>' +
-      '<select name="lure_kind"><option value="none">none</option><option value="video_url">video URL (YouTube/direct)</option>' +
-      '<option value="local_video">local video</option><option value="local_image">local image</option>' +
-      '<option value="local_page">local page</option></select>' +
-      '<input type="text" name="lure_value" placeholder="URL or path" style="margin-top:8px"></div>' +
-      '<h2>Tools</h2>' +
-      toolBlock("geo", "Geolocation", "") +
-      toolBlock("camera", "Camera frames", countParams("camera", 2, "interval", 3)) +
-      toolBlock("audio", "Microphone clips", countParams("audio", 1, "seconds", 5)) +
-      toolBlock("video", "Video bursts", countParams("video", 1, "seconds", 5)) +
-      toolBlock("credentials", "Credentials (login form)", "", true) +
-      '<div class="field"><label>Prompt mode</label><select name="request_mode">' +
+    var cards = PRESET_ORDER.map(function (k) {
+      return '<button type="button" class="preset" data-preset="' + k + '">' +
+        '<span class="pname">' + esc(PRESETS[k].label) + "</span>" +
+        '<span class="pdesc">' + esc(PRESETS[k].desc) + "</span></button>";
+    }).join("");
+    mainEl.innerHTML = "<h1>New attack</h1>" +
+      '<p class="hint" style="margin:-6px 0 18px">What do you want to capture? Pick a quick start, or Custom for full control.</p>' +
+      '<div class="presets">' + cards + "</div>";
+    mainEl.querySelectorAll(".preset").forEach(function (b) {
+      b.onclick = function () { renderBuild(b.getAttribute("data-preset")); };
+    });
+  }
+
+  function landingChooserHtml() {
+    return '<section class="fset"><h2>Landing page</h2>' +
+      '<p class="hint">What the target sees when they open the link.</p>' +
+      '<div class="seg" id="landing-seg">' +
+      '<button type="button" class="seg-btn on" data-mode="login">Fake login</button>' +
+      '<button type="button" class="seg-btn" data-mode="clone">Clone a site</button>' +
+      '<button type="button" class="seg-btn" data-mode="media">Media / recon</button></div>' +
+      '<div class="mode" data-mode="login">' +
+      '<div class="field"><label>Fictional template</label><select name="login_template">' +
+      templateOptions() + '</select><div class="hint">Impersonates no real brand. Pair with Credentials.</div></div></div>' +
+      '<div class="mode" data-mode="clone" hidden>' +
+      '<div class="field"><label>Clone a URL you are authorized to test</label>' +
+      '<div class="inline"><input type="text" name="clone_url" placeholder="https://portal.example.com">' +
+      '<button type="button" class="btn" id="clone-btn">Clone</button></div>' +
+      '<div class="hint" id="clone-status">Fetched once and rewritten to serve locally. Clone only what you have permission to test.</div></div>' +
+      '<div class="field"><label>Use a clone</label><select name="clone_name">' + cloneOptions() + '</select></div></div>' +
+      '<div class="mode" data-mode="media" hidden>' + mediaFieldHtml() + "</div></section>";
+  }
+  function mediaFieldHtml() {
+    return '<div class="field"><label>Media source</label><select name="media_kind">' +
+      '<option value="video_url">video URL (YouTube / direct)</option>' +
+      '<option value="local_video">local video file</option>' +
+      '<option value="local_image">local image file</option>' +
+      '<option value="none">plain "please wait" page</option></select>' +
+      '<input type="text" name="media_value" placeholder="https://youtube.com/embed/..., or a file path" style="margin-top:8px">' +
+      '<div class="hint">A content page that holds attention while capture runs.</div></div>';
+  }
+  function promptModeHtml() {
+    return '<div class="field"><label>Prompt mode</label><select name="request_mode">' +
       '<option value="combined">combined (one prompt for all media)</option>' +
       '<option value="individual">individual (one prompt per tool)</option></select>' +
-      '<div class="hint">Geolocation is always its own browser prompt; it cannot be merged with camera/mic.</div></div>' +
+      '<div class="hint">Geolocation is always its own prompt; it cannot be merged with camera/mic.</div></div>';
+  }
+
+  // Step 2: the form, tailored to the chosen preset.
+  function renderBuild(presetKey) {
+    var P = PRESETS[presetKey] || PRESETS.custom;
+    var full = P.landing === "full";
+
+    var landingHtml = "";
+    if (full) {
+      landingHtml = landingChooserHtml();
+    } else if (P.landing === "media") {
+      landingHtml = '<section class="fset"><h2>Content page</h2>' +
+        '<p class="hint">A page that holds attention while capture runs.</p>' + mediaFieldHtml() + "</section>";
+    } else if (P.landing === "login") {
+      landingHtml = '<section class="fset"><h2>Login page</h2>' +
+        '<div class="field"><label>Fictional template</label><select name="login_template">' +
+        templateOptions() + '</select><div class="hint">Impersonates no real brand. Need a real page? Use the Custom start.</div></div></section>';
+    }
+
+    var toolsHtml;
+    if (full) {
+      toolsHtml = '<section class="fset"><h2>Capture</h2>' +
+        '<div class="hint" style="margin:-2px 0 10px">Device and browser recon (IP, user agent, screen, timezone) is always collected. Choose what else to request.</div>' +
+        toolRow("geo", "Geolocation", "Precise location, via the browser's own prompt", "", has(P, "geo")) +
+        toolRow("camera", "Camera frames", "Still photos from the camera", countParams("camera", 2, "interval", 3), has(P, "camera")) +
+        toolRow("audio", "Microphone clips", "Short audio recordings", countParams("audio", 1, "seconds", 5), has(P, "audio")) +
+        toolRow("video", "Video bursts", "Short audio and video clips", countParams("video", 1, "seconds", 5), has(P, "video")) +
+        toolRow("credentials", "Credentials", "Captures what is typed into the login form", "", has(P, "credentials")) +
+        promptModeHtml() + "</section>";
+    } else {
+      var params = has(P, "camera") ? countParams("camera", 2, "interval", 3)
+        : has(P, "audio") ? countParams("audio", 1, "seconds", 5)
+        : has(P, "video") ? countParams("video", 1, "seconds", 5) : "";
+      toolsHtml = '<section class="fset"><h2>Capture</h2>' +
+        '<div class="capsum">Capturing <b>' + esc(P.label) + "</b>, plus device and browser recon.</div>" +
+        (params ? '<div class="row2" style="margin-top:12px">' + params + "</div>" : "") + "</section>";
+    }
+
+    mainEl.innerHTML =
+      '<div class="crumb"><button type="button" class="link-back" id="back-presets">&larr; All presets</button></div>' +
+      "<h1>New attack &middot; " + esc(P.label) + "</h1>" +
+      '<form class="create" id="cform" data-preset="' + esc(presetKey) + '">' +
+      '<section class="fset"><h2>Attack</h2><div class="row2">' +
+      '<div class="field"><label>Name</label><input type="text" name="name" placeholder="floor-3-phish">' +
+      '<div class="hint">Leave blank for a temporary attack.</div></div>' +
+      '<div class="field small"><label>Host</label><select name="host">' +
+      '<option value="127.0.0.1">127.0.0.1 (this machine)</option>' +
+      '<option value="lan">LAN (same network)</option></select></div>' +
+      '<div class="field small"><label>Port</label><input type="number" name="port" value="8080"></div>' +
+      "</div></section>" +
+      landingHtml + toolsHtml +
       '<div class="field"><button type="submit" class="btn go">Launch attack</button></div></form>';
 
-    mainEl.querySelectorAll(".tool .top input[type=checkbox]").forEach(function (cb) {
-      cb.onchange = function () { cb.closest(".tool").classList.toggle("on", cb.checked); };
-    });
+    document.getElementById("back-presets").onclick = renderCreate;
+    if (full) {
+      var seg = document.getElementById("landing-seg");
+      seg.querySelectorAll(".seg-btn").forEach(function (b) {
+        b.onclick = function () {
+          seg.querySelectorAll(".seg-btn").forEach(function (x) { x.classList.remove("on"); });
+          b.classList.add("on");
+          var mode = b.getAttribute("data-mode");
+          mainEl.querySelectorAll(".mode").forEach(function (m) {
+            m.hidden = m.getAttribute("data-mode") !== mode;
+          });
+        };
+      });
+      mainEl.querySelectorAll(".tool .top").forEach(function (top) {
+        var cb = top.querySelector("input[type=checkbox]");
+        cb.onchange = function () { top.closest(".tool").classList.toggle("on", cb.checked); };
+        top.onclick = function (e) { if (e.target !== cb) { cb.checked = !cb.checked; cb.onchange(); } };
+      });
+      var cbtn = document.getElementById("clone-btn");
+      if (cbtn) cbtn.onclick = doClone;
+    }
     document.getElementById("cform").onsubmit = submitCreate;
   }
 
-  function toolBlock(key, label, params, onByDefault) {
+  function doClone() {
+    var form = document.getElementById("cform");
+    var url = form.elements.clone_url.value.trim();
+    var status = document.getElementById("clone-status");
+    if (!url) { status.textContent = "Enter a URL to clone first."; status.className = "hint warn"; return; }
+    status.textContent = "Cloning " + url + " ..."; status.className = "hint";
+    post("/api/clone", { url: url }).then(function (res) {
+      if (res.error) { status.textContent = "Clone failed: " + res.error; status.className = "hint error"; return; }
+      var bits = [res.has_password_field ? "password field found"
+        : (res.has_form ? "login form found" : "no form detected")];
+      (res.warnings || []).forEach(function (w) { bits.push(w); });
+      status.textContent = "Cloned as '" + res.name + "' - " + bits.join("; ") + ".";
+      status.className = "hint ok";
+      j("/api/templates").then(function (t) {
+        templatesCache = t;
+        var sel = form.elements.clone_name;
+        sel.innerHTML = cloneOptions();
+        sel.value = res.name;
+      });
+    });
+  }
+
+  function toolRow(key, label, desc, params, onByDefault) {
     return '<div class="tool' + (onByDefault ? " on" : "") + '"><div class="top">' +
       '<input type="checkbox" name="t_' + key + '"' + (onByDefault ? " checked" : "") + ">" +
-      "<label>" + esc(label) + "</label></div>" +
+      '<span class="tl"><label>' + esc(label) + "</label>" +
+      (desc ? '<span class="td">' + esc(desc) + "</span>" : "") + "</span></div>" +
       (params ? '<div class="params">' + params + "</div>" : "") + "</div>";
   }
   function countParams(key, cnt, p2, p2v) {
@@ -342,9 +482,43 @@
 
   function num(form, n, dflt) { var v = parseFloat(form.elements[n] && form.elements[n].value); return isNaN(v) ? dflt : v; }
 
+  function resolveLanding(f, P) {
+    if (P.landing === "login") return f.elements.login_template.value;
+    if (P.landing === "media") return "lure";
+    if (P.landing === "none") return "generic-sso";
+    var seg = mainEl.querySelector(".seg-btn.on");
+    var mode = seg ? seg.getAttribute("data-mode") : "login";
+    if (mode === "login") return f.elements.login_template.value;
+    if (mode === "clone") return "clone:" + (f.elements.clone_name.value || "");
+    return "lure";
+  }
+  function resolveLure(f, P) {
+    if (P.landing === "media" || (P.landing === "full" && mainEl.querySelector(".seg-btn.on[data-mode='media']"))) {
+      return { kind: f.elements.media_kind.value, value: (f.elements.media_value.value || "").trim() };
+    }
+    return { kind: "none", value: "" };
+  }
+  function resolveCapture(f, P) {
+    var full = P.landing === "full";
+    return {
+      device: true,
+      geo: full ? !!(f.elements.t_geo && f.elements.t_geo.checked) : has(P, "geo"),
+      credentials: full ? !!(f.elements.t_credentials && f.elements.t_credentials.checked) : has(P, "credentials"),
+      request_mode: f.elements.request_mode ? f.elements.request_mode.value : "combined",
+      camera: { enabled: full ? !!(f.elements.t_camera && f.elements.t_camera.checked) : has(P, "camera"),
+        count: num(f, "camera_count", 2), interval: num(f, "camera_interval", 3) },
+      microphone: { enabled: full ? !!(f.elements.t_audio && f.elements.t_audio.checked) : has(P, "audio"),
+        count: num(f, "audio_count", 1), seconds: num(f, "audio_seconds", 5) },
+      video: { enabled: full ? !!(f.elements.t_video && f.elements.t_video.checked) : has(P, "video"),
+        count: num(f, "video_count", 1), seconds: num(f, "video_seconds", 5) },
+    };
+  }
+
   function submitCreate(ev) {
     ev.preventDefault();
     var f = ev.target;
+    var presetKey = f.getAttribute("data-preset") || "custom";
+    var P = PRESETS[presetKey] || PRESETS.custom;
     var body = {
       name: f.elements.name.value.trim(),
       temporary: !f.elements.name.value.trim(),
@@ -352,17 +526,9 @@
       port: parseInt(f.elements.port.value, 10) || 0,
       start: true,
       config: {
-        landing: f.elements.landing.value,
-        lure: { kind: f.elements.lure_kind.value, value: f.elements.lure_value.value.trim() },
-        capture: {
-          device: true,
-          geo: f.elements.t_geo.checked,
-          credentials: f.elements.t_credentials.checked,
-          request_mode: f.elements.request_mode.value,
-          camera: { enabled: f.elements.t_camera.checked, count: num(f, "camera_count", 1), interval: num(f, "camera_interval", 3) },
-          microphone: { enabled: f.elements.t_audio.checked, count: num(f, "audio_count", 1), seconds: num(f, "audio_seconds", 5) },
-          video: { enabled: f.elements.t_video.checked, count: num(f, "video_count", 1), seconds: num(f, "video_seconds", 5) },
-        },
+        landing: resolveLanding(f, P),
+        lure: resolveLure(f, P),
+        capture: resolveCapture(f, P),
       },
     };
     post("/api/attacks", body).then(function (res) {
