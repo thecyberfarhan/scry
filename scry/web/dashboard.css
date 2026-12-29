@@ -413,12 +413,29 @@ section > .panel { border: 0; border-radius: 0; box-shadow: none; background: tr
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .clone-meta { font-size: 11px; color: var(--dim); }
-.clone-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 2px; }
-.clone-actions .btn { padding: 6px 12px; font-size: 12px; }
-.imp-badge {
-  display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px;
-  color: var(--sage); font-size: 12px; font-weight: 600; white-space: nowrap;
+
+/* imported marker: a quiet green check in the card header */
+.imp-check {
+  flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(108, 201, 85, .14); color: var(--sage);
+  opacity: 0; transform: scale(.4);
+  transition: opacity 180ms var(--ease), transform 220ms cubic-bezier(.34, 1.56, .64, 1);
 }
+.clone-card.is-imported .imp-check { opacity: 1; transform: scale(1); }
+.clone-card.is-imported { border-color: rgba(108, 201, 85, .28); }
+.clone-card.is-imported:hover { border-color: rgba(108, 201, 85, .45); }
+
+.clone-actions {
+  display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 2px;
+  transition: opacity 140ms var(--ease);
+}
+.clone-actions .btn { padding: 6px 12px; font-size: 12px; }
+/* which actions show per state; the others stay in the DOM, hidden */
+.clone-actions .act-update, .clone-actions .act-remove { display: none; }
+.clone-card.is-imported .act-import { display: none; }
+.clone-card.is-imported .act-remove { display: inline-flex; }
+.clone-card.is-imported.has-update .act-update { display: inline-flex; }
 .clone-card .hint:empty { display: none; }
 .tag {
   font-size: 10px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase;

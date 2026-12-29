@@ -432,19 +432,53 @@
   }
 
   function libCard(t) {
-    var state = t.imported
-      ? (libUpdated[t.slug]
-         ? '<button class="btn go" data-a="update">Update</button>'
-         : '<span class="imp-badge">\u2713 Imported</span>')
-      : '<button class="btn go" data-a="import">Import</button>';
-    return '<div class="clone-card" data-slug="' + esc(t.slug) + '">' +
-      '<div class="clone-head"><span class="clone-name">' + esc(t.label) + "</span>" +
+    // Both states live in the DOM; the card's classes decide what shows, so
+    // importing/removing is a CSS crossfade rather than a full re-render.
+    var cls = "clone-card" + (t.imported ? " is-imported" : "") +
+      (t.imported && libUpdated[t.slug] ? " has-update" : "");
+    return '<div class="' + cls + '" data-slug="' + esc(t.slug) + '">' +
+      '<div class="clone-head">' +
+      '<span class="clone-name">' + esc(t.label) + "</span>" +
+      '<span class="imp-check" title="Imported and ready" aria-label="Imported">' +
+      '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">' +
+      '<path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" ' +
+      'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
       '<span class="tag">' + esc(t.source_label) + "</span></div>" +
       '<div class="clone-meta">' + esc(t.license) + " \u00b7 static login page</div>" +
       '<div class="clone-actions">' +
-      '<button class="btn" data-a="preview">Preview</button>' + state +
-      (t.imported ? '<button class="btn bad" data-a="remove">Remove</button>' : "") +
+      '<button class="btn go act-import" data-a="import">Import</button>' +
+      '<button class="btn act-preview" data-a="preview">Preview</button>' +
+      '<button class="btn go act-update" data-a="update">Update</button>' +
+      '<button class="btn bad act-remove" data-a="remove">Remove</button>' +
       '</div><div class="hint" data-status></div></div>';
+  }
+
+  // Flip a card between states with a short crossfade on the action row and a
+  // pop on the check, instead of re-rendering the whole grid.
+  function setLibImported(card, imported) {
+    if (!card) return;
+    var row = card.querySelector(".clone-actions");
+    if (row) {
+      row.style.opacity = "0";
+      setTimeout(function () {
+        card.classList.toggle("is-imported", imported);
+        if (!imported) card.classList.remove("has-update");
+        row.style.opacity = "1";
+      }, 140);
+    } else {
+      card.classList.toggle("is-imported", imported);
+      if (!imported) card.classList.remove("has-update");
+    }
+    // keep the cache in step so a later re-render matches
+    var c = libCache && libCache[t_slug_index(card)];
+    if (c) c.imported = imported;
+  }
+
+  function t_slug_index(card) {
+    var slug = card.getAttribute("data-slug");
+    if (!libCache) return -1;
+    for (var i = 0; i < libCache.length; i++) if (libCache[i].slug === slug) return i;
+    return -1;
   }
 
   function wireLibCard(t) {
@@ -454,24 +488,39 @@
     var prev = card.querySelector('[data-a="preview"]');
     if (prev) prev.onclick = function () {
       var localUrl = "/api/clones/" + encodeURIComponent(t.slug) + "/preview";
-      if (t.imported) { window.open(localUrl, "_blank", "noopener"); return; }
-      // not downloaded yet: snapshot it once, then everything is served locally
+      if (card.classList.contains("is-imported")) {
+        window.open(localUrl, "_blank", "noopener");
+        return;
+      }
+      // Not downloaded yet. Open the tab now, inside this click, so the browser
+      // does not block it as a pop-up; point it at the page once it is saved.
+      var win = window.open("", "_blank");
       status.textContent = "Downloading " + t.label + " for offline use\u2026";
       status.className = "hint";
       post("/api/library/import", { slug: t.slug }).then(function (r) {
-        if (r.error) { status.textContent = "Failed: " + r.error; status.className = "hint error"; return; }
-        status.textContent = ""; toast("saved '" + t.slug + "' locally");
-        window.open(localUrl, "_blank", "noopener");
-        loadLibrary();
-      }).catch(function () { status.textContent = "Download failed."; status.className = "hint error"; });
+        if (r.error) {
+          if (win) win.close();
+          status.textContent = "Failed: " + r.error; status.className = "hint error";
+          return;
+        }
+        status.textContent = "";
+        delete libUpdated[t.slug];
+        setLibImported(card, true);
+        toast("saved '" + t.slug + "' locally");
+        if (win) win.location = localUrl; else window.open(localUrl, "_blank", "noopener");
+      }).catch(function () {
+        if (win) win.close();
+        status.textContent = "Download failed."; status.className = "hint error";
+      });
     };
     function doImport(verb) {
       status.textContent = verb + " " + t.label + "\u2026"; status.className = "hint";
       post("/api/library/import", { slug: t.slug }).then(function (r) {
         if (r.error) { status.textContent = "Failed: " + r.error; status.className = "hint error"; return; }
+        status.textContent = "";
         delete libUpdated[t.slug];
+        setLibImported(card, true);
         toast(verb === "Updating" ? "updated '" + t.slug + "'" : "imported '" + t.slug + "' \u2014 it's now in Clones");
-        loadLibrary();
       }).catch(function () { status.textContent = "Import failed."; status.className = "hint error"; });
     }
     var imp = card.querySelector('[data-a="import"]');
@@ -482,7 +531,7 @@
     if (rm) rm.onclick = function () {
       if (!confirm("Remove the imported template '" + t.slug + "'?")) return;
       post("/api/clone/delete", { name: t.slug }).then(function (r) {
-        if (r.deleted) { toast("removed '" + t.slug + "'"); loadLibrary(); }
+        if (r.deleted) { toast("removed '" + t.slug + "'"); setLibImported(card, false); }
       });
     };
   }

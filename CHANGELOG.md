@@ -7,7 +7,21 @@ this file to show you what changed after an update.
 
 ## [Unreleased]
 
-## [0.9.2] - 2026-12-29
+## [0.9.3] - 2026-12-29
+### Added
+- Independent fork mirrors join the fetch chain: a template now downloads from
+  GitHub raw, then the jsDelivr CDN, then independent zphisher forks, so imports
+  keep working even if the original repository is taken down or offline.
+### Changed
+- Template cards are redesigned around their state: an un-imported card leads
+  with Import, an imported card shows a green check in its header and offers
+  Preview and Remove. Switching between the two crossfades in place.
+- Preview on an un-imported template downloads it and opens the page in one
+  click (no second click needed).
+### Fixed
+- Imported login fields are held read-only until focused, so the browser cannot
+  autofill the operator's own saved credentials into a template during a demo;
+  the field becomes editable the instant it is clicked.
 ### Added
 - "Import all" on the Template library imports every template at once.
 ### Changed

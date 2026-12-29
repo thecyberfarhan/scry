@@ -112,7 +112,13 @@ def _sanitize_form(doc: str) -> str:
         tag = _VALUE_RE.sub("", tag)
         tag = _AC_RE.sub("", tag)
         ac = "new-password" if typ == "password" else "off"
-        return tag[:-1].rstrip() + f' autocomplete="{ac}">'
+        # Chrome ignores autocomplete="off" on login fields, so also mark the
+        # field readonly and clear that on first focus: browsers never autofill a
+        # readonly input, and it turns editable the moment the operator clicks it.
+        extra = f' autocomplete="{ac}"'
+        if "readonly" not in tag.lower():
+            extra += ' readonly onfocus="this.removeAttribute(\'readonly\')"'
+        return tag[:-1].rstrip() + extra + ">"
 
     def fix_form(m: re.Match) -> str:
         tag = _AC_RE.sub("", m.group(0))
@@ -150,16 +156,25 @@ _MAX_ASSET = 6 * 1024 * 1024
 
 
 _RAW_PREFIX = "https://raw.githubusercontent.com/"
+# Independent zphisher mirrors: if htr-tech's repo is ever deleted or down, these
+# forks still carry the same templates, so fetching silently falls through to them.
+_ZP_FORKS = ["hexsecteam/zphisher", "wanzxploit/zphisher", "Exido-Rio/zphisher-"]
 
 
-def _mirror(url: str) -> str | None:
-    """A jsDelivr CDN mirror URL for a GitHub raw URL (host-level backup)."""
+def _candidates(url: str) -> list[str]:
+    """Fallback URLs for a GitHub raw URL: the original, its jsDelivr CDN mirror,
+    then independent fork mirrors (for zphisher). Non-GitHub URLs get no fallback."""
+    out = [url]
     if url.startswith(_RAW_PREFIX):
         parts = url[len(_RAW_PREFIX):].split("/", 3)
         if len(parts) == 4:
             owner, repo, branch, path = parts
-            return f"https://cdn.jsdelivr.net/gh/{owner}/{repo}@{branch}/{path}"
-    return None
+            out.append(f"https://cdn.jsdelivr.net/gh/{owner}/{repo}@{branch}/{path}")
+            if (owner, repo) == ("htr-tech", "zphisher"):
+                for fork in _ZP_FORKS:
+                    out.append(f"{_RAW_PREFIX}{fork}/{branch}/{path}")
+                    out.append(f"https://cdn.jsdelivr.net/gh/{fork}@{branch}/{path}")
+    return out
 
 
 def _get(url: str, timeout: float) -> tuple[bytes, str]:
@@ -169,24 +184,24 @@ def _get(url: str, timeout: float) -> tuple[bytes, str]:
 
 
 def _download_bytes(url: str, timeout: float = 8.0) -> tuple[bytes, str]:
-    try:
-        return _get(url, timeout)
-    except Exception:
-        alt = _mirror(url)
-        if alt:
-            return _get(alt, timeout)
-        raise
+    last: Exception | None = None
+    for u in _candidates(url):
+        try:
+            return _get(u, timeout)
+        except Exception as exc:
+            last = exc
+    raise last if last else RuntimeError("download failed")
 
 
 def _fetch_html(url: str) -> tuple[str, str]:
-    """Fetch a template's HTML, falling back to the jsDelivr mirror if raw fails."""
-    try:
-        return cloner.fetch(url)
-    except Exception:
-        alt = _mirror(url)
-        if alt:
-            return cloner.fetch(alt)
-        raise
+    """Fetch a template's HTML, falling through CDN and fork mirrors if raw fails."""
+    last: Exception | None = None
+    for u in _candidates(url):
+        try:
+            return cloner.fetch(u)
+        except Exception as exc:
+            last = exc
+    raise last if last else RuntimeError("fetch failed")
 
 
 def _absify(ref: str, base: str) -> str | None:
