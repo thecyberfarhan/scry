@@ -7,6 +7,19 @@ this file to show you what changed after an update.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-29
+### Added
+- A "Restart now" button on the update popup: it restarts scry in place to load
+  the new version and reloads the page when it is back, so you never touch the
+  terminal. A GET /api/ping (version + boot id) backs the reload.
+### Changed
+- Template library is curated to pages that actually render as a self-contained
+  static copy; ones that pull their layout from a third-party CDN were removed.
+- Imported templates now open their local copy on preview (instant), and any
+  pre-filled values on the login fields are stripped so forms render empty.
+### Fixed
+- The Template library no longer flickered/re-rendered on the live poll.
+
 ## [0.8.1] - 2026-12-29
 ### Changed
 - The cloner now follows `<meta http-equiv="refresh">` redirects to the real
@@ -78,7 +91,8 @@ this file to show you what changed after an update.
   for authorized training; a site cloner; offline reverse geocoding; and
   report export (Markdown / JSON / HTML).
 
-[Unreleased]: https://github.com/thecyberfarhan/scry/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/thecyberfarhan/scry/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/thecyberfarhan/scry/releases/tag/v0.9.0
 [0.8.1]: https://github.com/thecyberfarhan/scry/releases/tag/v0.8.1
 [0.8.0]: https://github.com/thecyberfarhan/scry/releases/tag/v0.8.0
 [0.7.0]: https://github.com/thecyberfarhan/scry/releases/tag/v0.7.0

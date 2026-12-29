@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from . import cloner
@@ -31,16 +32,18 @@ _ZP = "https://raw.githubusercontent.com/htr-tech/zphisher/master/.sites/"
 _SOURCES = {
     "zphisher": {"label": "Zphisher", "repo": "htr-tech/zphisher", "license": "GPL-3.0"},
 }
-# (source, site-folder, display label)
+# (source, site-folder, display label). Only self-contained pages are listed:
+# templates whose layout CSS lives on a third-party CDN (Facebook, GitHub,
+# GitLab, Twitter) do not render faithfully from a static copy, so they are left
+# out rather than shipped broken.
 _ZP_SITES = [
-    ("facebook", "Facebook"), ("instagram", "Instagram"), ("google", "Google"),
-    ("microsoft", "Microsoft"), ("github", "GitHub"), ("gitlab", "GitLab"),
-    ("linkedin", "LinkedIn"), ("twitter", "Twitter / X"), ("netflix", "Netflix"),
-    ("paypal", "PayPal"), ("snapchat", "Snapchat"), ("spotify", "Spotify"),
-    ("discord", "Discord"), ("tiktok", "TikTok"), ("twitch", "Twitch"),
-    ("steam", "Steam"), ("reddit", "Reddit"), ("dropbox", "Dropbox"),
-    ("ebay", "eBay"), ("protonmail", "ProtonMail"), ("playstation", "PlayStation"),
-    ("adobe", "Adobe"), ("pinterest", "Pinterest"), ("roblox", "Roblox"),
+    ("instagram", "Instagram"), ("google", "Google"), ("microsoft", "Microsoft"),
+    ("linkedin", "LinkedIn"), ("netflix", "Netflix"), ("paypal", "PayPal"),
+    ("snapchat", "Snapchat"), ("spotify", "Spotify"), ("tiktok", "TikTok"),
+    ("twitch", "Twitch"), ("steam", "Steam"), ("reddit", "Reddit"),
+    ("dropbox", "Dropbox"), ("ebay", "eBay"), ("protonmail", "ProtonMail"),
+    ("playstation", "PlayStation"), ("adobe", "Adobe"), ("pinterest", "Pinterest"),
+    ("roblox", "Roblox"),
 ]
 _ALIASES = {"fb": "facebook", "fb_advanced": "facebook", "o365": "microsoft",
             "office365": "microsoft", "x": "twitter"}
@@ -84,11 +87,31 @@ def catalog(templates_dir: Path) -> list[dict]:
     return out
 
 
+_INPUT_RE = re.compile(r"<input\b[^>]*>", re.IGNORECASE)
+_TYPE_RE = re.compile(r"""\btype\s*=\s*["']?([a-z]+)""", re.IGNORECASE)
+_VALUE_RE = re.compile(r"""\s+value\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""", re.IGNORECASE)
+_KEEP_VALUE = {"hidden", "checkbox", "radio", "submit", "button", "image",
+               "file", "range", "color"}
+
+
+def _strip_prefilled(doc: str) -> str:
+    """Blank out any pre-filled values on login fields, so forms render empty."""
+    def repl(m: re.Match) -> str:
+        tag = m.group(0)
+        t = _TYPE_RE.search(tag)
+        typ = (t.group(1).lower() if t else "text")
+        if typ in _KEEP_VALUE:
+            return tag
+        return _VALUE_RE.sub("", tag)
+    return _INPUT_RE.sub(repl, doc)
+
+
 def _fetch_rewritten(entry: dict) -> tuple[str, str, str]:
-    """Fetch a template's HTML, rewrite its relative assets to absolute URLs."""
+    """Fetch a template's HTML, rewrite assets to absolute URLs, empty the fields."""
     url = entry["raw_base"] + entry["html_file"]
     final_url, doc = cloner.fetch(url)
     doc, _ = cloner.rewrite_urls(doc, entry["raw_base"])
+    doc = _strip_prefilled(doc)
     return url, final_url, doc
 
 

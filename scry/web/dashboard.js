@@ -62,7 +62,8 @@
     return attacks.filter(function (a) { return a.name === selected; })[0];
   }
   function isAttackView() {
-    return !!selected && selected !== "__new__" && selected !== "__clones__";
+    return !!selected && selected !== "__new__" && selected !== "__clones__" &&
+      selected !== "__library__";
   }
 
   /* ---- main render ---- */
@@ -424,7 +425,10 @@
     var status = card.querySelector("[data-status]");
     var prev = card.querySelector('[data-a="preview"]');
     if (prev) prev.onclick = function () {
-      window.open("/api/library/preview/" + encodeURIComponent(t.slug), "_blank", "noopener");
+      var url = t.imported
+        ? "/api/clones/" + encodeURIComponent(t.slug) + "/preview"   // local, instant
+        : "/api/library/preview/" + encodeURIComponent(t.slug);      // fetched once
+      window.open(url, "_blank", "noopener");
     };
     function doImport(verb) {
       status.textContent = verb + " " + t.label + "\u2026"; status.className = "hint";
@@ -798,8 +802,8 @@
       if (verBtn && u && u.current) {
         verBtn.textContent = "v" + u.current;
         verBtn.title = u.update_available
-          ? "v" + u.latest + " available \u2014 click to update"
-          : (u.checked ? "Up to date \u2014 click to re-check" : "Check for updates");
+          ? "What\u2019s new \u00b7 v" + u.latest + " available (see the banner above)"
+          : "What\u2019s new in scry";
         verBtn.classList.toggle("has-update", !!u.update_available);
       }
       if (!slot) return u;
@@ -817,6 +821,39 @@
       return u;
     }).catch(function () {
       if (verBtn) verBtn.textContent = "offline";
+    });
+  }
+
+  function doRestart(rb, closeBtn, statEl, noteEl) {
+    rb.disabled = true; closeBtn.disabled = true;
+    statEl.innerHTML = '<span class="spinner"></span>restarting\u2026';
+    noteEl.textContent = "Restarting scry and reloading this page\u2026";
+    j("/api/ping").then(function (p0) {
+      var oldBoot = p0 && p0.boot;
+      post("/api/restart", {}).catch(function () {});
+      var tries = 0;
+      (function poll() {
+        tries++;
+        fetch("/api/ping?_=" + Date.now(), { cache: "no-store" })
+          .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+          .then(function (p) {
+            if (p && p.boot && p.boot !== oldBoot) { location.reload(); return; }
+            retry();
+          })
+          .catch(retry);
+        function retry() {
+          if (tries > 80) {
+            noteEl.innerHTML = "Taking longer than expected \u2014 reload the page when scry is back.";
+            rb.disabled = false; closeBtn.disabled = false;
+            statEl.innerHTML = "";
+          } else {
+            setTimeout(poll, 400);
+          }
+        }
+      })();
+    }).catch(function () {
+      post("/api/restart", {}).catch(function () {});
+      setTimeout(function () { location.reload(); }, 2500);
     });
   }
 
@@ -847,10 +884,16 @@
       statEl.innerHTML = ok
         ? '<span class="ok">\u2713 done</span>'
         : '<span class="error">\u2717 failed</span>';
-      noteEl.innerHTML = ok
-        ? "Update installed. <b>Restart scry</b> (Ctrl+C in its terminal, then run it again) to load the new version."
-        : "Update did not complete. Read the log above, or run the command yourself.";
-      if (ok) { var s = document.getElementById("update-slot"); if (s) s.innerHTML = ""; }
+      if (ok) {
+        noteEl.innerHTML = "Update installed. Restart to load the new version.";
+        var rb = document.createElement("button");
+        rb.className = "btn go"; rb.textContent = "Restart now";
+        closeBtn.parentNode.insertBefore(rb, closeBtn);
+        rb.onclick = function () { doRestart(rb, closeBtn, statEl, noteEl); };
+        var s = document.getElementById("update-slot"); if (s) s.innerHTML = "";
+      } else {
+        noteEl.innerHTML = "Update did not complete. Read the log above, or run the command yourself.";
+      }
     }
     function append(text) {
       logEl.textContent += text;

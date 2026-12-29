@@ -25,6 +25,11 @@ from .manager import AttackManager
 WEB_DIR = Path(__file__).parent / "web"
 _MAX_BODY = 8 * 1024 * 1024
 
+# Fresh token each time the process starts; changes after a restart (re-exec
+# re-imports this module), so the dashboard can tell the new process from the old.
+import secrets as _secrets  # noqa: E402
+_BOOT = _secrets.token_hex(6)
+
 
 def _is_loopback(addr: str) -> bool:
     return addr in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
@@ -90,6 +95,8 @@ class _ControlHandler(BaseHTTPRequestHandler):
                 "builtin": templates.list_builtin(),
                 "clones": cloner.list_clones(self.manager.templates_dir),
             })
+        if path == "/api/ping":
+            return self._json(200, {"ok": True, "version": __version__, "boot": _BOOT})
         if path == "/api/update/check":
             return self._json(200, update_mod.check())
         if path == "/api/clones":
@@ -135,10 +142,34 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._json(200, update_mod.apply())
         if segs == ["api", "update", "run"]:
             return self._update_stream()
+        if segs == ["api", "restart"]:
+            return self._restart()
         if len(segs) == 4 and segs[0] == "api" and segs[1] == "attacks":
             name, action = unquote(segs[2]), segs[3]
             return self._action(name, action)
         return self._send(404, b"not found")
+
+    def _restart(self) -> None:
+        """Re-exec scry in place so a just-installed update takes effect."""
+        import os
+        import sys
+        import threading
+        import time
+        mgr = self.manager
+
+        def _go() -> None:
+            time.sleep(0.4)                 # let the HTTP response flush first
+            try:
+                mgr.stop_all()
+            except Exception:
+                pass
+            try:
+                os.execv(sys.executable, [sys.executable, "-m", "scry", *sys.argv[1:]])
+            except Exception:
+                os._exit(1)
+
+        threading.Thread(target=_go, daemon=True).start()
+        self._json(200, {"ok": True})
 
     def _update_stream(self) -> None:
         """Run the self-update and stream its log, newline-delimited, until EOF."""
