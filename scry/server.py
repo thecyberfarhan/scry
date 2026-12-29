@@ -30,6 +30,14 @@ WEB_DIR = Path(__file__).parent / "web"
 _MAX_BODY = 64 * 1024 * 1024
 
 _MEDIA_KINDS = {cap.KIND_CAMERA, cap.KIND_AUDIO, cap.KIND_VIDEO}
+_ASSET_MIME = {
+    ".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8",
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+    ".gif": "image/gif", ".svg": "image/svg+xml", ".webp": "image/webp",
+    ".ico": "image/x-icon", ".woff": "font/woff", ".woff2": "font/woff2",
+    ".ttf": "font/ttf", ".otf": "font/otf", ".eot": "application/vnd.ms-fontobject",
+    ".json": "application/json",
+}
 
 
 class _CaptureHandler(BaseHTTPRequestHandler):
@@ -74,6 +82,8 @@ class _CaptureHandler(BaseHTTPRequestHandler):
             return self._serve_client_js(query.get("sid", [""])[0])
         if path == "/scry/lure-asset":
             return self._serve_lure_asset()
+        if self._serve_landing_asset(path):
+            return
         return self._send(404, b"not found")
 
     def _serve_landing(self) -> None:
@@ -97,6 +107,28 @@ class _CaptureHandler(BaseHTTPRequestHandler):
         cfg = json.dumps(self.running.client_config(sid))
         self._send(200, js.replace("__SCRY_CONFIG__", cfg).encode("utf-8"),
                    "application/javascript; charset=utf-8")
+
+    def _serve_landing_asset(self, path: str) -> bool:
+        """Serve a sibling asset file of a clone/builtin landing (css, img, font)."""
+        landing = self.running.attack.config.landing
+        if landing == "lure":
+            return False
+        if landing.startswith("clone:"):
+            base = templates.clone_dir(self.running.workspace_templates, landing[6:]).resolve()
+        else:
+            base = (templates.BUILTIN_DIR / landing).resolve()
+        rel = path.lstrip("/")
+        if not rel or rel in ("index.html",):
+            return False
+        try:
+            target = (base / rel).resolve()
+        except (OSError, ValueError):
+            return False
+        if base not in target.parents or not target.is_file():
+            return False
+        self._send(200, target.read_bytes(), _ASSET_MIME.get(target.suffix.lower(),
+                                                              "application/octet-stream"))
+        return True
 
     def _serve_lure_asset(self) -> None:
         lure = self.running.attack.config.lure

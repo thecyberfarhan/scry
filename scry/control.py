@@ -30,6 +30,15 @@ _MAX_BODY = 8 * 1024 * 1024
 import secrets as _secrets  # noqa: E402
 _BOOT = _secrets.token_hex(6)
 
+_ASSET_MIME = {
+    ".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8",
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+    ".gif": "image/gif", ".svg": "image/svg+xml", ".webp": "image/webp",
+    ".ico": "image/x-icon", ".woff": "font/woff", ".woff2": "font/woff2",
+    ".ttf": "font/ttf", ".otf": "font/otf", ".eot": "application/vnd.ms-fontobject",
+    ".json": "application/json", ".html": "text/html; charset=utf-8",
+}
+
 
 def _is_loopback(addr: str) -> bool:
     return addr in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
@@ -119,6 +128,8 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._clone_preview(unquote(segs[2]))
         if len(segs) == 4 and segs[0] == "api" and segs[1] == "library" and segs[2] == "preview":
             return self._library_preview(unquote(segs[3]))
+        if len(segs) == 4 and segs[0] == "api" and segs[1] == "clones" and segs[3] != "preview":
+            return self._clone_asset(unquote(segs[2]), unquote(segs[3]))
         if len(segs) >= 3 and segs[0] == "scry" and segs[1] == "media":
             return self._media(unquote(segs[2]), "/".join(segs[3:]))
         return self._send(404, b"not found")
@@ -306,6 +317,15 @@ class _ControlHandler(BaseHTTPRequestHandler):
         if doc is None:
             return self._send(404, b"no such clone")
         self._send(200, doc.encode("utf-8"), "text/html; charset=utf-8")
+
+    def _clone_asset(self, name: str, filename: str) -> None:
+        base = (self.manager.templates_dir / name).resolve()
+        target = (base / filename).resolve()
+        if base not in target.parents or not target.is_file():
+            return self._send(404, b"not found")
+        ext = target.suffix.lower()
+        mime = _ASSET_MIME.get(ext, "application/octet-stream")
+        self._send(200, target.read_bytes(), mime)
 
     def _attack_log(self, name: str) -> CaptureLog | None:
         r = self.manager.get_running(name)

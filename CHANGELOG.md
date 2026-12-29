@@ -7,6 +7,18 @@ this file to show you what changed after an update.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-29
+### Changed
+- Importing a template now downloads the page and all its assets once into a
+  local folder (in parallel, so it is quick); preview and live attacks serve
+  everything from those local files and never re-fetch. This makes the imported
+  pages render reliably and work offline. All templates are back.
+- Imported login pages render with empty fields and autofill disabled, so the
+  operator's own saved credentials never appear during a demo.
+### Fixed
+- "Check for updates" no longer blanks the library; it updates in place.
+- Subtle fade/hover animation on the template and clone cards.
+
 ## [0.9.0] - 2026-12-29
 ### Added
 - A "Restart now" button on the update popup: it restarts scry in place to load
@@ -91,7 +103,8 @@ this file to show you what changed after an update.
   for authorized training; a site cloner; offline reverse geocoding; and
   report export (Markdown / JSON / HTML).
 
-[Unreleased]: https://github.com/thecyberfarhan/scry/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/thecyberfarhan/scry/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/thecyberfarhan/scry/releases/tag/v0.9.1
 [0.9.0]: https://github.com/thecyberfarhan/scry/releases/tag/v0.9.0
 [0.8.1]: https://github.com/thecyberfarhan/scry/releases/tag/v0.8.1
 [0.8.0]: https://github.com/thecyberfarhan/scry/releases/tag/v0.8.0

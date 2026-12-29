@@ -399,7 +399,10 @@ section > .panel { border: 0; border-radius: 0; box-shadow: none; background: tr
 .clone-card {
   background: var(--card); border: 1px solid var(--border); border-radius: var(--r2);
   padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;
+  animation: fadeUp .2s ease both;
+  transition: border-color 140ms var(--ease), transform 140ms var(--ease);
 }
+.clone-card:hover { border-color: var(--border2); transform: translateY(-1px); }
 .clone-head { display: flex; align-items: center; gap: 8px; }
 .clone-name {
   font-size: 14px; font-weight: 700; flex: 1;

@@ -32,18 +32,18 @@ _ZP = "https://raw.githubusercontent.com/htr-tech/zphisher/master/.sites/"
 _SOURCES = {
     "zphisher": {"label": "Zphisher", "repo": "htr-tech/zphisher", "license": "GPL-3.0"},
 }
-# (source, site-folder, display label). Only self-contained pages are listed:
-# templates whose layout CSS lives on a third-party CDN (Facebook, GitHub,
-# GitLab, Twitter) do not render faithfully from a static copy, so they are left
-# out rather than shipped broken.
+# (source, site-folder, display label). Import downloads each page's assets
+# locally (see import_template) so even pages that reference a third-party CDN
+# render from a self-contained offline copy.
 _ZP_SITES = [
-    ("instagram", "Instagram"), ("google", "Google"), ("microsoft", "Microsoft"),
-    ("linkedin", "LinkedIn"), ("netflix", "Netflix"), ("paypal", "PayPal"),
-    ("snapchat", "Snapchat"), ("spotify", "Spotify"), ("tiktok", "TikTok"),
-    ("twitch", "Twitch"), ("steam", "Steam"), ("reddit", "Reddit"),
-    ("dropbox", "Dropbox"), ("ebay", "eBay"), ("protonmail", "ProtonMail"),
-    ("playstation", "PlayStation"), ("adobe", "Adobe"), ("pinterest", "Pinterest"),
-    ("roblox", "Roblox"),
+    ("facebook", "Facebook"), ("instagram", "Instagram"), ("google", "Google"),
+    ("microsoft", "Microsoft"), ("github", "GitHub"), ("gitlab", "GitLab"),
+    ("linkedin", "LinkedIn"), ("twitter", "Twitter / X"), ("netflix", "Netflix"),
+    ("paypal", "PayPal"), ("snapchat", "Snapchat"), ("spotify", "Spotify"),
+    ("discord", "Discord"), ("tiktok", "TikTok"), ("twitch", "Twitch"),
+    ("steam", "Steam"), ("reddit", "Reddit"), ("dropbox", "Dropbox"),
+    ("ebay", "eBay"), ("protonmail", "ProtonMail"), ("playstation", "PlayStation"),
+    ("adobe", "Adobe"), ("pinterest", "Pinterest"), ("roblox", "Roblox"),
 ]
 _ALIASES = {"fb": "facebook", "fb_advanced": "facebook", "o365": "microsoft",
             "office365": "microsoft", "x": "twitter"}
@@ -88,22 +88,39 @@ def catalog(templates_dir: Path) -> list[dict]:
 
 
 _INPUT_RE = re.compile(r"<input\b[^>]*>", re.IGNORECASE)
+_FORM_RE = re.compile(r"<form\b[^>]*>", re.IGNORECASE)
 _TYPE_RE = re.compile(r"""\btype\s*=\s*["']?([a-z]+)""", re.IGNORECASE)
 _VALUE_RE = re.compile(r"""\s+value\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""", re.IGNORECASE)
+_AC_RE = re.compile(r"""\s+autocomplete\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""", re.IGNORECASE)
 _KEEP_VALUE = {"hidden", "checkbox", "radio", "submit", "button", "image",
                "file", "range", "color"}
 
 
-def _strip_prefilled(doc: str) -> str:
-    """Blank out any pre-filled values on login fields, so forms render empty."""
-    def repl(m: re.Match) -> str:
+def _sanitize_form(doc: str) -> str:
+    """Empty the login fields and stop the browser autofilling saved creds.
+
+    Imported login pages otherwise show whatever the operator's browser decides
+    to autofill (their own credentials) during a demo. We blank any pre-filled
+    value and set autocomplete off so the fields render empty and stay empty.
+    """
+    def fix_input(m: re.Match) -> str:
         tag = m.group(0)
         t = _TYPE_RE.search(tag)
         typ = (t.group(1).lower() if t else "text")
         if typ in _KEEP_VALUE:
             return tag
-        return _VALUE_RE.sub("", tag)
-    return _INPUT_RE.sub(repl, doc)
+        tag = _VALUE_RE.sub("", tag)
+        tag = _AC_RE.sub("", tag)
+        ac = "new-password" if typ == "password" else "off"
+        return tag[:-1].rstrip() + f' autocomplete="{ac}">'
+
+    def fix_form(m: re.Match) -> str:
+        tag = _AC_RE.sub("", m.group(0))
+        return tag[:-1].rstrip() + ' autocomplete="off">'
+
+    doc = _INPUT_RE.sub(fix_input, doc)
+    doc = _FORM_RE.sub(fix_form, doc)
+    return doc
 
 
 def _fetch_rewritten(entry: dict) -> tuple[str, str, str]:
@@ -111,7 +128,7 @@ def _fetch_rewritten(entry: dict) -> tuple[str, str, str]:
     url = entry["raw_base"] + entry["html_file"]
     final_url, doc = cloner.fetch(url)
     doc, _ = cloner.rewrite_urls(doc, entry["raw_base"])
-    doc = _strip_prefilled(doc)
+    doc = _sanitize_form(doc)
     return url, final_url, doc
 
 
@@ -123,17 +140,175 @@ def preview_html(slug: str) -> str | None:
     return doc
 
 
+# ---- offline snapshot (download the page's assets so it renders locally) ----
+import urllib.request  # noqa: E402
+from urllib.parse import urljoin, urlsplit  # noqa: E402
+
+_CSS_IMPORT_RE = re.compile(r"""@import\s+(?:url\(\s*)?(['"])([^'"]+)\1""", re.IGNORECASE)
+_ASSET_BUDGET = 60
+_MAX_ASSET = 6 * 1024 * 1024
+
+
+def _download_bytes(url: str, timeout: float = 8.0) -> tuple[bytes, str]:
+    req = urllib.request.Request(url, headers={"User-Agent": cloner._UA})
+    with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
+        return r.read(_MAX_ASSET + 1), r.headers.get("Content-Type", "")
+
+
+def _absify(ref: str, base: str) -> str | None:
+    u = (ref or "").strip()
+    if not u or u.startswith(("data:", "javascript:", "mailto:", "tel:", "#", "blob:")):
+        return None
+    absu = urljoin(base, u)
+    return absu if absu.startswith(("http://", "https://")) else None
+
+
+def _name_for(url: str) -> str:
+    base = urlsplit(url).path.rsplit("/", 1)[-1] or "asset"
+    base = re.sub(r"[^A-Za-z0-9._-]", "_", base)[:48]
+    if "." not in base:
+        base += ".bin"
+    return hashlib.md5(url.encode()).hexdigest()[:8] + "_" + base
+
+
+def _collect_html_refs(html: str, base: str) -> set[str]:
+    urls: set[str] = set()
+    for m in cloner._ATTR_RE.finditer(html):
+        u = _absify(m.group("url"), base)
+        if u:
+            urls.add(u)
+    for m in cloner._SRCSET_RE.finditer(html):
+        for item in m.group(3).split(","):
+            bits = item.strip().split(None, 1)
+            if bits:
+                u = _absify(bits[0], base)
+                if u:
+                    urls.add(u)
+    for m in cloner._CSSURL_RE.finditer(html):
+        u = _absify(m.group(2), base)
+        if u:
+            urls.add(u)
+    return urls
+
+
+def _collect_css_refs(text: str, base: str) -> set[str]:
+    urls: set[str] = set()
+    for m in _CSS_IMPORT_RE.finditer(text):
+        u = _absify(m.group(2), base)
+        if u:
+            urls.add(u)
+    for m in cloner._CSSURL_RE.finditer(text):
+        u = _absify(m.group(2), base)
+        if u:
+            urls.add(u)
+    return urls
+
+
+def _download_all(urls: set[str]) -> dict[str, tuple[bytes, str]]:
+    """Download URLs concurrently; drop any that fail or are too big."""
+    from concurrent.futures import ThreadPoolExecutor
+    out: dict[str, tuple[bytes, str]] = {}
+    urls = list(urls)[:_ASSET_BUDGET]
+    if not urls:
+        return out
+
+    def one(u: str):
+        try:
+            data, ctype = _download_bytes(u)
+            return u, data, ctype
+        except Exception:
+            return u, None, None
+
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        for u, data, ctype in ex.map(one, urls):
+            if data is not None and len(data) <= _MAX_ASSET:
+                out[u] = (data, ctype or "")
+    return out
+
+
+def _rewrite_refs(doc: str, base: str, name_of: dict[str, str]) -> str:
+    def local(ref: str) -> str | None:
+        u = _absify(ref, base)
+        return name_of.get(u) if u else None
+
+    def attr(m: re.Match) -> str:
+        rel = local(m.group("url"))
+        return (f'{m.group("attr")}{m.group("q")}{rel}{m.group("q")}') if rel else m.group(0)
+
+    def srcset(m: re.Match) -> str:
+        parts = []
+        for item in m.group(3).split(","):
+            item = item.strip()
+            if not item:
+                continue
+            bits = item.split(None, 1)
+            rel = local(bits[0])
+            if rel:
+                bits[0] = rel
+            parts.append(" ".join(bits))
+        return f'{m.group(1)}{m.group(2)}{", ".join(parts)}{m.group(4)}'
+
+    def cssurl(m: re.Match) -> str:
+        rel = local(m.group(2))
+        return f'url("{rel}")' if rel else m.group(0)
+
+    def cssimp(m: re.Match) -> str:
+        rel = local(m.group(2))
+        return f'@import "{rel}"' if rel else m.group(0)
+
+    doc = cloner._ATTR_RE.sub(attr, doc)
+    doc = cloner._SRCSET_RE.sub(srcset, doc)
+    doc = _CSS_IMPORT_RE.sub(cssimp, doc)
+    doc = cloner._CSSURL_RE.sub(cssurl, doc)
+    return doc
+
+
+def _snapshot(html: str, page_url: str, out_dir: Path) -> str:
+    """Download the page's assets (parallel) into out_dir; return rewritten HTML.
+
+    Assets are saved flat with stable hashed names, so a ref resolves the same
+    from index.html and from inside a downloaded stylesheet. CSS is followed one
+    level deep. Assets that can't be fetched keep their original URL, so the page
+    degrades to live loading rather than breaking.
+    """
+    first = _download_all(_collect_html_refs(html, page_url))
+    # follow one level of CSS url()/@import
+    nested: set[str] = set()
+    for u, (data, ctype) in first.items():
+        if "css" in ctype.lower() or u.lower().endswith(".css"):
+            nested |= _collect_css_refs(data.decode("utf-8", "replace"), u)
+    nested -= set(first)
+    downloaded = {**first, **_download_all(nested)}
+    name_of = {u: _name_for(u) for u in downloaded}
+    for u, (data, ctype) in downloaded.items():
+        name = name_of[u]
+        if "css" in ctype.lower() or name.endswith(".css"):
+            text = _rewrite_refs(data.decode("utf-8", "replace"), u, name_of)
+            (out_dir / name).write_text(text, encoding="utf-8")
+        else:
+            (out_dir / name).write_bytes(data)
+    return _rewrite_refs(html, page_url, name_of)
+
+
 def import_template(slug: str, templates_dir: Path) -> dict:
-    """Fetch a template and save it as a scry clone. Returns a result summary."""
+    """Snapshot a template (page + assets) into a self-contained local clone."""
     entry = _BY_SLUG.get(slug)
     if not entry:
         raise KeyError(slug)
-    url, final_url, doc = _fetch_rewritten(entry)
+    url = entry["raw_base"] + entry["html_file"]
+    final_url, html = cloner.fetch(url)
     out = Path(templates_dir) / slug
     out.mkdir(parents=True, exist_ok=True)
+    for f in out.glob("[0-9][0-9]_*"):          # clear old snapshot assets
+        try:
+            f.unlink()
+        except OSError:
+            pass
+    doc = _snapshot(html, final_url, out)
+    doc = _sanitize_form(doc)
     (out / "index.html").write_text(doc, encoding="utf-8")
     (out / "source.txt").write_text(f"{url}\n{final_url}\n", encoding="utf-8")
-    sha = hashlib.sha256(doc.encode("utf-8")).hexdigest()
+    sha = hashlib.sha256(html.encode("utf-8")).hexdigest()   # hash upstream page
     (out / "library.json").write_text(json.dumps({
         "source": entry["source"], "source_label": entry["source_label"],
         "slug": slug, "label": entry["label"], "url": url, "sha256": sha,
@@ -146,7 +321,7 @@ def import_template(slug: str, templates_dir: Path) -> dict:
 
 
 def check_updates(templates_dir: Path) -> list[str]:
-    """Return the slugs of imported library templates whose upstream changed."""
+    """Return slugs of imported templates whose upstream page changed."""
     changed = []
     for slug, entry in _BY_SLUG.items():
         meta = Path(templates_dir) / slug / "library.json"
@@ -154,9 +329,9 @@ def check_updates(templates_dir: Path) -> list[str]:
             continue
         try:
             info = json.loads(meta.read_text(encoding="utf-8"))
-            _, _, doc = _fetch_rewritten(entry)
+            _, html = cloner.fetch(entry["raw_base"] + entry["html_file"])
         except Exception:
             continue
-        if hashlib.sha256(doc.encode("utf-8")).hexdigest() != info.get("sha256"):
+        if hashlib.sha256(html.encode("utf-8")).hexdigest() != info.get("sha256"):
             changed.append(slug)
     return changed

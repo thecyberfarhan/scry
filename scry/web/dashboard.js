@@ -367,39 +367,54 @@
         var n = (r.updated || []).length;
         toast(n ? n + " template(s) have upstream updates" : "All imported templates are up to date");
         libUpdated = {}; (r.updated || []).forEach(function (s) { libUpdated[s] = true; });
-        loadLibrary();
-      }).catch(function () { b.disabled = false; b.textContent = "Check for updates"; });
+        renderLibGrid();   // re-render from cache, no refetch (avoids a race)
+      }).catch(function () {
+        b.disabled = false; b.textContent = "Check for updates";
+        toast("Update check failed.", true);
+      });
     };
     loadLibrary();
   }
 
   var libUpdated = {};
-  function loadLibrary() {
-    j("/api/library").then(function (d) {
-      var grid = document.getElementById("lib-grid");
-      var filt = document.getElementById("lib-filter");
-      if (!grid) return;
-      var tpls = (d && d.templates) || [];
-      var srcs = (d && d.sources) || [];
-      // source filter chips
-      var chips = '<button class="chip' + (libFilter === "all" ? " on" : "") + '" data-src="all">All</button>';
-      srcs.forEach(function (s) {
-        var count = tpls.filter(function (t) { return t.source === s.id; }).length;
-        chips += '<button class="chip' + (libFilter === s.id ? " on" : "") + '" data-src="' +
-          esc(s.id) + '">' + esc(s.label) + " \u00b7 " + count + "</button>";
+  var libCache = { templates: [], sources: [] };
+
+  function renderLibGrid() {
+    var grid = document.getElementById("lib-grid");
+    var filt = document.getElementById("lib-filter");
+    if (!grid) return;
+    var tpls = libCache.templates, srcs = libCache.sources;
+    var chips = '<button class="chip' + (libFilter === "all" ? " on" : "") + '" data-src="all">All</button>';
+    srcs.forEach(function (s) {
+      var count = tpls.filter(function (t) { return t.source === s.id; }).length;
+      chips += '<button class="chip' + (libFilter === s.id ? " on" : "") + '" data-src="' +
+        esc(s.id) + '">' + esc(s.label) + " \u00b7 " + count + "</button>";
+    });
+    if (filt) {
+      filt.innerHTML = chips;
+      filt.querySelectorAll(".chip").forEach(function (c) {
+        c.onclick = function () { libFilter = c.getAttribute("data-src"); renderLibGrid(); };
       });
-      if (filt) {
-        filt.innerHTML = chips;
-        filt.querySelectorAll(".chip").forEach(function (c) {
-          c.onclick = function () { libFilter = c.getAttribute("data-src"); loadLibrary(); };
-        });
-      }
-      var shown = tpls.filter(function (t) { return libFilter === "all" || t.source === libFilter; });
-      grid.innerHTML = '<div class="clone-grid">' + shown.map(libCard).join("") + "</div>";
-      shown.forEach(wireLibCard);
+    }
+    var shown = tpls.filter(function (t) { return libFilter === "all" || t.source === libFilter; });
+    grid.innerHTML = '<div class="clone-grid">' + shown.map(libCard).join("") + "</div>";
+    shown.forEach(wireLibCard);
+  }
+
+  function loadLibrary() {
+    return j("/api/library").then(function (d) {
+      libCache = { templates: (d && d.templates) || [], sources: (d && d.sources) || [] };
+      renderLibGrid();
     }).catch(function () {
       var grid = document.getElementById("lib-grid");
-      if (grid) grid.innerHTML = '<p class="hint error" style="padding:8px">Could not load the library.</p>';
+      if (grid && !grid.querySelector(".clone-card")) {
+        grid.innerHTML = '<p class="hint error" style="padding:8px">Could not load the library. ' +
+          '<button class="btn" id="lib-retry">Retry</button></p>';
+        var rt = document.getElementById("lib-retry");
+        if (rt) rt.onclick = loadLibrary;
+      } else {
+        toast("Couldn't refresh the library just now.", true);
+      }
     });
   }
 
@@ -425,10 +440,17 @@
     var status = card.querySelector("[data-status]");
     var prev = card.querySelector('[data-a="preview"]');
     if (prev) prev.onclick = function () {
-      var url = t.imported
-        ? "/api/clones/" + encodeURIComponent(t.slug) + "/preview"   // local, instant
-        : "/api/library/preview/" + encodeURIComponent(t.slug);      // fetched once
-      window.open(url, "_blank", "noopener");
+      var localUrl = "/api/clones/" + encodeURIComponent(t.slug) + "/preview";
+      if (t.imported) { window.open(localUrl, "_blank", "noopener"); return; }
+      // not downloaded yet: snapshot it once, then everything is served locally
+      status.textContent = "Downloading " + t.label + " for offline use\u2026";
+      status.className = "hint";
+      post("/api/library/import", { slug: t.slug }).then(function (r) {
+        if (r.error) { status.textContent = "Failed: " + r.error; status.className = "hint error"; return; }
+        status.textContent = ""; toast("saved '" + t.slug + "' locally");
+        window.open(localUrl, "_blank", "noopener");
+        loadLibrary();
+      }).catch(function () { status.textContent = "Download failed."; status.className = "hint error"; });
     };
     function doImport(verb) {
       status.textContent = verb + " " + t.label + "\u2026"; status.className = "hint";
