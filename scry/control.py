@@ -147,6 +147,8 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._clone_delete()
         if segs == ["api", "library", "import"]:
             return self._library_import()
+        if segs == ["api", "library", "import-all"]:
+            return self._json(200, library_mod.import_all(self.manager.templates_dir))
         if segs == ["api", "library", "check"]:
             return self._json(200, {"updated": library_mod.check_updates(self.manager.templates_dir)})
         if segs == ["api", "update", "apply"]:

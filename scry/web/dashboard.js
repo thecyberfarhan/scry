@@ -354,12 +354,25 @@
   function renderLibrary() {
     mainEl.innerHTML =
       '<div class="view view-wide"><div class="head"><h1>Template library</h1>' +
-      '<div class="controls"><button class="btn" id="lib-check">Check for updates</button></div></div>' +
+      '<div class="controls"><button class="btn" id="lib-all">Import all</button>' +
+      '<button class="btn" id="lib-check">Check for updates</button></div></div>' +
       '<p class="muted" style="margin:2px 0 16px">Ready-made login pages from open-source tools. ' +
       "Import one and it becomes a clone you can use as a landing page. For authorized training only; " +
       "these are static replicas, so token/2FA logins still can't be truly captured.</p>" +
       '<div class="lib-filter" id="lib-filter"></div>' +
       '<div id="lib-grid"><p class="muted" style="padding:8px">Loading\u2026</p></div></div>';
+    document.getElementById("lib-all").onclick = function () {
+      var b = this; b.disabled = true; b.textContent = "Importing all\u2026";
+      post("/api/library/import-all", {}).then(function (r) {
+        b.disabled = false; b.textContent = "Import all";
+        var n = (r.imported || []).length, f = (r.failed || []).length;
+        toast(n + " imported" + (f ? ", " + f + " failed" : ""), f > 0);
+        loadLibrary();
+      }).catch(function () {
+        b.disabled = false; b.textContent = "Import all";
+        toast("Import all failed.", true);
+      });
+    };
     document.getElementById("lib-check").onclick = function () {
       var b = this; b.disabled = true; b.textContent = "Checking\u2026";
       post("/api/library/check", {}).then(function (r) {
@@ -422,7 +435,7 @@
     var state = t.imported
       ? (libUpdated[t.slug]
          ? '<button class="btn go" data-a="update">Update</button>'
-         : '<span class="tag ok">Imported</span>')
+         : '<span class="imp-badge">\u2713 Imported</span>')
       : '<button class="btn go" data-a="import">Import</button>';
     return '<div class="clone-card" data-slug="' + esc(t.slug) + '">' +
       '<div class="clone-head"><span class="clone-name">' + esc(t.label) + "</span>" +

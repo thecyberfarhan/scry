@@ -7,6 +7,19 @@ this file to show you what changed after an update.
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-29
+### Added
+- "Import all" on the Template library imports every template at once.
+### Changed
+- Re-import and update are now atomic: the new snapshot is built aside and only
+  swapped in once it succeeds, so a failed or broken update never replaces a
+  working template.
+- Fetching falls back to the jsDelivr CDN mirror when GitHub raw is unavailable,
+  so imports keep working if one host is down or blocked. (Already-imported
+  templates are local snapshots and don't depend on any host.)
+### Fixed
+- The "Imported" badge is a clean aligned label instead of a misrendered pill.
+
 ## [0.9.1] - 2026-12-29
 ### Changed
 - Importing a template now downloads the page and all its assets once into a
@@ -103,7 +116,8 @@ this file to show you what changed after an update.
   for authorized training; a site cloner; offline reverse geocoding; and
   report export (Markdown / JSON / HTML).
 
-[Unreleased]: https://github.com/thecyberfarhan/scry/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/thecyberfarhan/scry/compare/v0.9.2...HEAD
+[0.9.2]: https://github.com/thecyberfarhan/scry/releases/tag/v0.9.2
 [0.9.1]: https://github.com/thecyberfarhan/scry/releases/tag/v0.9.1
 [0.9.0]: https://github.com/thecyberfarhan/scry/releases/tag/v0.9.0
 [0.8.1]: https://github.com/thecyberfarhan/scry/releases/tag/v0.8.1

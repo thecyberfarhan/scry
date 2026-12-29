@@ -126,7 +126,7 @@ def _sanitize_form(doc: str) -> str:
 def _fetch_rewritten(entry: dict) -> tuple[str, str, str]:
     """Fetch a template's HTML, rewrite assets to absolute URLs, empty the fields."""
     url = entry["raw_base"] + entry["html_file"]
-    final_url, doc = cloner.fetch(url)
+    final_url, doc = _fetch_html(url)
     doc, _ = cloner.rewrite_urls(doc, entry["raw_base"])
     doc = _sanitize_form(doc)
     return url, final_url, doc
@@ -149,10 +149,44 @@ _ASSET_BUDGET = 60
 _MAX_ASSET = 6 * 1024 * 1024
 
 
-def _download_bytes(url: str, timeout: float = 8.0) -> tuple[bytes, str]:
+_RAW_PREFIX = "https://raw.githubusercontent.com/"
+
+
+def _mirror(url: str) -> str | None:
+    """A jsDelivr CDN mirror URL for a GitHub raw URL (host-level backup)."""
+    if url.startswith(_RAW_PREFIX):
+        parts = url[len(_RAW_PREFIX):].split("/", 3)
+        if len(parts) == 4:
+            owner, repo, branch, path = parts
+            return f"https://cdn.jsdelivr.net/gh/{owner}/{repo}@{branch}/{path}"
+    return None
+
+
+def _get(url: str, timeout: float) -> tuple[bytes, str]:
     req = urllib.request.Request(url, headers={"User-Agent": cloner._UA})
     with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
         return r.read(_MAX_ASSET + 1), r.headers.get("Content-Type", "")
+
+
+def _download_bytes(url: str, timeout: float = 8.0) -> tuple[bytes, str]:
+    try:
+        return _get(url, timeout)
+    except Exception:
+        alt = _mirror(url)
+        if alt:
+            return _get(alt, timeout)
+        raise
+
+
+def _fetch_html(url: str) -> tuple[str, str]:
+    """Fetch a template's HTML, falling back to the jsDelivr mirror if raw fails."""
+    try:
+        return cloner.fetch(url)
+    except Exception:
+        alt = _mirror(url)
+        if alt:
+            return cloner.fetch(alt)
+        raise
 
 
 def _absify(ref: str, base: str) -> str | None:
@@ -291,33 +325,66 @@ def _snapshot(html: str, page_url: str, out_dir: Path) -> str:
 
 
 def import_template(slug: str, templates_dir: Path) -> dict:
-    """Snapshot a template (page + assets) into a self-contained local clone."""
+    """Snapshot a template into a self-contained local clone, atomically.
+
+    The new snapshot is built in a temp folder and only swapped into place once it
+    succeeds, so a failed or broken re-import never replaces a working template.
+    """
+    import shutil
     entry = _BY_SLUG.get(slug)
     if not entry:
         raise KeyError(slug)
     url = entry["raw_base"] + entry["html_file"]
-    final_url, html = cloner.fetch(url)
+    final_url, html = _fetch_html(url)
     out = Path(templates_dir) / slug
-    out.mkdir(parents=True, exist_ok=True)
-    for f in out.glob("[0-9][0-9]_*"):          # clear old snapshot assets
-        try:
-            f.unlink()
-        except OSError:
-            pass
-    doc = _snapshot(html, final_url, out)
-    doc = _sanitize_form(doc)
-    (out / "index.html").write_text(doc, encoding="utf-8")
-    (out / "source.txt").write_text(f"{url}\n{final_url}\n", encoding="utf-8")
-    sha = hashlib.sha256(html.encode("utf-8")).hexdigest()   # hash upstream page
-    (out / "library.json").write_text(json.dumps({
-        "source": entry["source"], "source_label": entry["source_label"],
-        "slug": slug, "label": entry["label"], "url": url, "sha256": sha,
-    }), encoding="utf-8")
+    tmp = Path(templates_dir) / (slug + ".importing")
+    if tmp.exists():
+        shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True, exist_ok=True)
+    try:
+        doc = _snapshot(html, final_url, tmp)
+        doc = _sanitize_form(doc)
+        (tmp / "index.html").write_text(doc, encoding="utf-8")
+        (tmp / "source.txt").write_text(f"{url}\n{final_url}\n", encoding="utf-8")
+        sha = hashlib.sha256(html.encode("utf-8")).hexdigest()
+        (tmp / "library.json").write_text(json.dumps({
+            "source": entry["source"], "source_label": entry["source_label"],
+            "slug": slug, "label": entry["label"], "url": url, "sha256": sha,
+        }), encoding="utf-8")
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    # swap new snapshot in for the old one
+    if out.exists():
+        shutil.rmtree(out, ignore_errors=True)
+    tmp.rename(out)
     return {
         "slug": slug, "name": slug, "label": entry["label"],
         "has_form": bool(cloner._FORM_RE.search(doc)),
         "has_password_field": bool(cloner._PWD_RE.search(doc)),
     }
+
+
+def import_all(templates_dir: Path) -> dict:
+    """Import every template not already imported, concurrently."""
+    from concurrent.futures import ThreadPoolExecutor
+    imported = set(cloner.list_clones(templates_dir))
+    todo = [s for s in _BY_SLUG if s not in imported]
+    ok: list[str] = []
+    failed: list[str] = []
+
+    def one(s: str):
+        try:
+            import_template(s, templates_dir)
+            return s, True
+        except Exception:
+            return s, False
+
+    if todo:
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            for s, good in ex.map(one, todo):
+                (ok if good else failed).append(s)
+    return {"imported": ok, "failed": failed}
 
 
 def check_updates(templates_dir: Path) -> list[str]:
@@ -329,7 +396,7 @@ def check_updates(templates_dir: Path) -> list[str]:
             continue
         try:
             info = json.loads(meta.read_text(encoding="utf-8"))
-            _, html = cloner.fetch(entry["raw_base"] + entry["html_file"])
+            _, html = _fetch_html(entry["raw_base"] + entry["html_file"])
         except Exception:
             continue
         if hashlib.sha256(html.encode("utf-8")).hexdigest() != info.get("sha256"):
