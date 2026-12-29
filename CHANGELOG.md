@@ -7,6 +7,17 @@ this file to show you what changed after an update.
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-29
+### Added
+- Library bulk actions: "Re-import all" refreshes every imported template in
+  place (re-downloading and re-applying the current sanitizer), and "Remove all"
+  clears every library import at once. Both leave your own manually-cloned sites
+  untouched.
+### Fixed
+- Fixed a dashboard bug where a bulk action (import all, check for updates) could
+  leave its request body unread and corrupt the next request on the same
+  connection, showing a stray 501 error in the console.
+
 ## [0.9.3] - 2026-12-29
 ### Added
 - Independent fork mirrors join the fetch chain: a template now downloads from

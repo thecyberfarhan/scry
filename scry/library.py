@@ -402,6 +402,49 @@ def import_all(templates_dir: Path) -> dict:
     return {"imported": ok, "failed": failed}
 
 
+def _imported_slugs(templates_dir: Path) -> list[str]:
+    """Slugs of clones that came from this library (have a library.json), in
+    catalog order. Leaves the operator's own manually-cloned sites untouched."""
+    present = set(cloner.list_clones(templates_dir))
+    return [s for s in _BY_SLUG if s in present
+            and (Path(templates_dir) / s / "library.json").exists()]
+
+
+def reimport_all(templates_dir: Path) -> dict:
+    """Re-download and re-sanitize every already-imported template, concurrently.
+
+    Each is rebuilt atomically, so a refresh that fails leaves the old copy in
+    place. Use it to pull upstream changes and re-apply the current sanitizer."""
+    from concurrent.futures import ThreadPoolExecutor
+    todo = _imported_slugs(templates_dir)
+    ok: list[str] = []
+    failed: list[str] = []
+
+    def one(s: str):
+        try:
+            import_template(s, templates_dir)
+            return s, True
+        except Exception:
+            return s, False
+
+    if todo:
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            for s, good in ex.map(one, todo):
+                (ok if good else failed).append(s)
+    return {"reimported": ok, "failed": failed}
+
+
+def remove_all(templates_dir: Path) -> dict:
+    """Remove every template imported from this library (not the operator's own
+    manually-cloned sites)."""
+    import shutil
+    removed: list[str] = []
+    for s in _imported_slugs(templates_dir):
+        shutil.rmtree(Path(templates_dir) / s, ignore_errors=True)
+        removed.append(s)
+    return {"removed": removed}
+
+
 def check_updates(templates_dir: Path) -> list[str]:
     """Return slugs of imported templates whose upstream page changed."""
     changed = []

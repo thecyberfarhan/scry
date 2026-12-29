@@ -64,12 +64,23 @@ class _ControlHandler(BaseHTTPRequestHandler):
     def _json(self, code: int, obj) -> None:
         self._send(code, json.dumps(obj).encode("utf-8"), "application/json; charset=utf-8")
 
+    def _read_body(self) -> None:
+        """Read the whole request body once, so a handler that ignores it still
+        drains the socket; leftover bytes would corrupt the next keep-alive
+        request (seen as a bogus '{}GET' method)."""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        # Always drain the full body (loopback only) so the connection stays clean.
+        self._raw_body = self.rfile.read(length) if length > 0 else b""
+
     def _body_json(self) -> dict:
-        length = int(self.headers.get("Content-Length") or 0)
-        if length <= 0 or length > _MAX_BODY:
+        raw = getattr(self, "_raw_body", b"")
+        if not raw or len(raw) > _MAX_BODY:
             return {}
         try:
-            return json.loads(self.rfile.read(length).decode("utf-8")) or {}
+            return json.loads(raw.decode("utf-8")) or {}
         except (ValueError, UnicodeDecodeError):
             return {}
 
@@ -137,6 +148,7 @@ class _ControlHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if not self._guard():
             return
+        self._read_body()
         parts = urlsplit(self.path)
         segs = [s for s in parts.path.split("/") if s]
         if segs == ["api", "attacks"]:
@@ -149,6 +161,10 @@ class _ControlHandler(BaseHTTPRequestHandler):
             return self._library_import()
         if segs == ["api", "library", "import-all"]:
             return self._json(200, library_mod.import_all(self.manager.templates_dir))
+        if segs == ["api", "library", "reimport-all"]:
+            return self._json(200, library_mod.reimport_all(self.manager.templates_dir))
+        if segs == ["api", "library", "remove-all"]:
+            return self._json(200, library_mod.remove_all(self.manager.templates_dir))
         if segs == ["api", "library", "check"]:
             return self._json(200, {"updated": library_mod.check_updates(self.manager.templates_dir)})
         if segs == ["api", "update", "apply"]:

@@ -354,8 +354,10 @@
   function renderLibrary() {
     mainEl.innerHTML =
       '<div class="view view-wide"><div class="head"><h1>Template library</h1>' +
-      '<div class="controls"><button class="btn" id="lib-all">Import all</button>' +
-      '<button class="btn" id="lib-check">Check for updates</button></div></div>' +
+      '<div class="controls"><button class="btn go" id="lib-all">Import all</button>' +
+      '<button class="btn" id="lib-reimport">Re-import all</button>' +
+      '<button class="btn" id="lib-check">Check for updates</button>' +
+      '<button class="btn bad" id="lib-remove">Remove all</button></div></div>' +
       '<p class="muted" style="margin:2px 0 16px">Ready-made login pages from open-source tools. ' +
       "Import one and it becomes a clone you can use as a landing page. For authorized training only; " +
       "these are static replicas, so token/2FA logins still can't be truly captured.</p>" +
@@ -384,6 +386,34 @@
       }).catch(function () {
         b.disabled = false; b.textContent = "Check for updates";
         toast("Update check failed.", true);
+      });
+    };
+    document.getElementById("lib-reimport").onclick = function () {
+      var b = this; b.disabled = true; b.textContent = "Re-importing all\u2026";
+      post("/api/library/reimport-all", {}).then(function (r) {
+        b.disabled = false; b.textContent = "Re-import all";
+        var n = (r.reimported || []).length, f = (r.failed || []).length;
+        if (!n && !f) { toast("Nothing imported yet to refresh."); return; }
+        libUpdated = {};
+        toast(n + " refreshed" + (f ? ", " + f + " failed" : ""), f > 0);
+        loadLibrary();
+      }).catch(function () {
+        b.disabled = false; b.textContent = "Re-import all";
+        toast("Re-import failed.", true);
+      });
+    };
+    document.getElementById("lib-remove").onclick = function () {
+      if (!confirm("Remove every template you imported from the library? " +
+        "Your own manually-cloned sites are left alone.")) return;
+      var b = this; b.disabled = true; b.textContent = "Removing all\u2026";
+      post("/api/library/remove-all", {}).then(function (r) {
+        b.disabled = false; b.textContent = "Remove all";
+        var n = (r.removed || []).length;
+        toast(n ? n + " removed" : "Nothing to remove.");
+        loadLibrary();
+      }).catch(function () {
+        b.disabled = false; b.textContent = "Remove all";
+        toast("Remove all failed.", true);
       });
     };
     loadLibrary();
@@ -470,15 +500,11 @@
       if (!imported) card.classList.remove("has-update");
     }
     // keep the cache in step so a later re-render matches
-    var c = libCache && libCache[t_slug_index(card)];
-    if (c) c.imported = imported;
-  }
-
-  function t_slug_index(card) {
     var slug = card.getAttribute("data-slug");
-    if (!libCache) return -1;
-    for (var i = 0; i < libCache.length; i++) if (libCache[i].slug === slug) return i;
-    return -1;
+    var tpls = (libCache && libCache.templates) || [];
+    for (var i = 0; i < tpls.length; i++) {
+      if (tpls[i].slug === slug) { tpls[i].imported = imported; break; }
+    }
   }
 
   function wireLibCard(t) {
